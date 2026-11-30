@@ -48,7 +48,7 @@
 // state only. The same header button or Escape restores the compact layout, which
 // stays the default, and focus returns to that button.
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type MouseEvent } from 'react'
 import {
   FileText,
   Maximize2,
@@ -191,6 +191,26 @@ export default function AgentPanel({
     if (wasExpanded.current && !expanded) expandRef.current?.focus()
     wasExpanded.current = expanded
   }, [expanded])
+  // Closing the editor (a landed Save, or Cancel) unmounts the pressed button,
+  // so focus returns to Edit, the control that opened it. The handoff is armed
+  // by a Save or Cancel pressed with focus on it and kept through the save and
+  // the discard prompt, which takes focus meanwhile; only the user's own press
+  // closes the editor. Only focus that fell to the page body moves.
+  const editRef = useRef<HTMLButtonElement>(null)
+  const closeHandoff = useRef(false)
+  const armCloseHandoff = (event: MouseEvent<HTMLButtonElement>) => {
+    closeHandoff.current = event.currentTarget === document.activeElement
+  }
+  const wasEditing = useRef(editing)
+  useEffect(() => {
+    const closed = wasEditing.current && !editing
+    wasEditing.current = editing
+    if (!closed || !closeHandoff.current) return
+    closeHandoff.current = false
+    if (document.activeElement === null || document.activeElement === document.body) {
+      editRef.current?.focus()
+    }
+  }, [editing])
   useEscapeLayer(
     expanded && onToggleExpanded != null,
     e => {
@@ -478,12 +498,26 @@ export default function AgentPanel({
         {/* No hand-off: the minutes draft in the textarea above is unsaved. */}
         <ErrorNotice message={outputError} />
         <div className="flex items-center justify-end gap-2">
-          <Btn onClick={() => void cancelEdit()} disabled={editSaving}>
+          <Btn
+            onClick={event => {
+              armCloseHandoff(event)
+              void cancelEdit()
+            }}
+            disabled={editSaving}
+          >
             {i18nT('apps.meetings.agentPanel.cancel')}
           </Btn>
+          {/* While a save or revert runs: `aria-disabled` plus the guard, NOT
+              `disabled`, which leaves the tab order and drops the focus of a
+              Save just pressed to the page. */}
           <SendBtn
-            onClick={saveDraft}
-            disabled={editSaving}
+            onClick={event => {
+              if (editSaving || savePending) return
+              armCloseHandoff(event)
+              void saveDraft()
+            }}
+            aria-disabled={editSaving || savePending || undefined}
+            aria-busy={savePending || undefined}
           >
             {savePending
               ? i18nT('apps.meetings.agentPanel.saving')
@@ -504,6 +538,7 @@ export default function AgentPanel({
         <div className="flex flex-wrap items-center justify-end gap-2 pt-2 border-t border-border">
           {editable && (
             <Btn
+              ref={editRef}
               onClick={() => setDraft({ seed: output, text: output })}
               aria-label={i18nT('apps.meetings.agentPanel.edit')}
             >

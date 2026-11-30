@@ -44,6 +44,7 @@ import TranscriptPanel from './components/TranscriptPanel'
 import TranslationSidebar from './components/TranslationSidebar'
 import TaskReviewView from './TaskReviewView'
 import { useExpandedAgent } from './hooks/useExpandedAgent'
+import { useFocusHandoff } from './hooks/useFocusHandoff'
 import { useMeetingSession } from './hooks/useMeetingSession'
 
 interface Props {
@@ -218,6 +219,12 @@ export default function MeetingView({
     enabledAgents.map(agent => agent.id),
   )
 
+  // Start, Pause and Resume each give way to the next once the meeting's status
+  // changes, which unmounts the one that had focus. Focus moves to the status
+  // control that replaces it.
+  const statusActionRef = useRef<HTMLButtonElement>(null)
+  const statusFocus = useFocusHandoff<void>(() => statusActionRef.current)
+
   if (loading) return <Skeleton className="h-40 m-6" />
 
   if (error) {
@@ -307,9 +314,15 @@ export default function MeetingView({
 
           <div className="flex items-center gap-2 flex-wrap justify-end">
             {(status === 'idle' || status === 'ended') && (
+              // While its request runs each status control holds with
+              // `aria-disabled` plus the guard, NOT `disabled`, which leaves the
+              // tab order and drops the focus of the button just pressed to the page.
               <SendBtn
-                onClick={actions.start}
-                disabled={pending.starting}
+                ref={statusActionRef}
+                {...statusFocus()}
+                onClick={() => { if (!pending.starting) actions.start() }}
+                aria-disabled={pending.starting || undefined}
+                aria-busy={pending.starting || undefined}
                 aria-label={
                   status === 'ended'
                     ? i18nT('apps.meetings.meeting.restart')
@@ -324,8 +337,12 @@ export default function MeetingView({
             )}
             {status === 'active' && pending.settingStatus !== 'reviewing' && (
               <Btn
-                onClick={actions.pause}
-                disabled={pending.settingStatus !== null}
+                ref={statusActionRef}
+                {...statusFocus()}
+                onClick={() => { if (pending.settingStatus === null) actions.pause() }}
+                aria-disabled={pending.settingStatus !== null || undefined}
+                aria-busy={pending.settingStatus === 'paused' || undefined}
+                className="aria-disabled:opacity-30 aria-disabled:cursor-not-allowed"
                 aria-label={
                   pending.settingStatus === 'paused'
                     ? i18nT('apps.meetings.meeting.pausing')
@@ -340,8 +357,12 @@ export default function MeetingView({
             )}
             {status === 'paused' && (
               <Btn
-                onClick={actions.resume}
-                disabled={pending.settingStatus !== null}
+                ref={statusActionRef}
+                {...statusFocus()}
+                onClick={() => { if (pending.settingStatus === null) actions.resume() }}
+                aria-disabled={pending.settingStatus !== null || undefined}
+                aria-busy={pending.settingStatus === 'active' || undefined}
+                className="aria-disabled:opacity-30 aria-disabled:cursor-not-allowed"
                 aria-label={
                   pending.settingStatus === 'active'
                     ? i18nT('apps.meetings.meeting.resuming')

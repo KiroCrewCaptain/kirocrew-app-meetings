@@ -1,5 +1,5 @@
 /** TaskReviewView: keeps the meeting open until every item is decided; files, archives and restores through the callbacks; links only absolute http(s) refs. */
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { Task } from '../src/api'
@@ -91,11 +91,16 @@ describe('TaskReviewView', () => {
     expect(handlers.onFile).toHaveBeenCalledWith('t1')
   })
 
-  it('disables the row actions and shows Filing while that item is being filed', () => {
+  it('holds the row actions and shows Filing while that item is being filed', () => {
     renderView([task({ id: 't1', description: 'In flight' })], 't1')
     expect(screen.getByText('Filing…')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'File' })).toBeDisabled()
-    expect(screen.getByRole('button', { name: 'Archive' })).toBeDisabled()
+    for (const name of ['File', 'Archive']) {
+      const button = screen.getByRole('button', { name })
+      expect(button).toHaveAttribute('aria-disabled', 'true')
+      fireEvent.click(button)
+    }
+    expect(handlers.onFile).not.toHaveBeenCalled()
+    expect(handlers.onArchive).not.toHaveBeenCalled()
   })
 
   it('leaves the item being filed out of Archive the rest', () => {
@@ -132,8 +137,8 @@ describe('TaskReviewView', () => {
       ['t1', 't2'],
     )
     const first = screen.getByText('Filed first').closest('div.flex') as HTMLElement
-    expect(within(first).getByRole('button', { name: 'Archive' })).toBeDisabled()
-    expect(within(first).getByRole('button', { name: 'File' })).toBeDisabled()
+    expect(within(first).getByRole('button', { name: 'Archive' })).toHaveAttribute('aria-disabled', 'true')
+    expect(within(first).getByRole('button', { name: 'File' })).toHaveAttribute('aria-disabled', 'true')
     fireEvent.click(screen.getByRole('button', { name: 'Archive the other 1' }))
     expect(handlers.onArchive).toHaveBeenCalledTimes(1)
     expect(handlers.onArchive).toHaveBeenCalledWith('t3')
@@ -190,5 +195,105 @@ describe('TaskReviewView', () => {
     renderView([])
     fireEvent.click(screen.getByRole('button', { name: 'Back to the meeting' }))
     expect(handlers.onBack).toHaveBeenCalledTimes(1)
+  })
+})
+
+// A filed or archived item leaves the pending list once its request lands,
+// which unmounts the button that was pressed for it (kirodotdev/KiroCrew#33008).
+describe('TaskReviewView keyboard focus', () => {
+  /** Renders the review; the returned function re-renders it as the polled session would. */
+  function liveView(tasks: Task[]) {
+    const view = (next: Task[], filingIds: string[]) => (
+      <TaskReviewView
+        tasks={next}
+        transcript={[]}
+        partialTranscript=""
+        transcriptFull={false}
+        provider="Jira"
+        filing={null}
+        filingIds={filingIds}
+        closing={false}
+        closeError={null}
+        leaving={false}
+        onBack={handlers.onBack}
+        onClose={handlers.onClose}
+        onFile={handlers.onFile}
+        onArchive={handlers.onArchive}
+        onUnarchive={handlers.onUnarchive}
+      />
+    )
+    const { rerender } = render(view(tasks, []))
+    return (next: Task[], filingIds: string[] = []) => rerender(view(next, filingIds))
+  }
+
+  const rowButton = (description: string, name: 'Archive' | 'File') =>
+    within(screen.getByText(description).closest('div.flex') as HTMLElement)
+      .getByRole('button', { name })
+
+  const t1 = task({ id: 't1', description: 'First item' })
+  const t2 = task({ id: 't2', description: 'Second item' })
+  const t3 = task({ id: 't3', description: 'Third item' })
+
+  it('keeps focus on File while the filing runs, then hands it to the next row', () => {
+    const update = liveView([t1, t2])
+    const file = rowButton('First item', 'File')
+    file.focus()
+    fireEvent.click(file)
+    expect(handlers.onFile).toHaveBeenCalledWith('t1')
+
+    update([t1, t2], ['t1'])
+    expect(file).toHaveAttribute('aria-disabled', 'true')
+    expect(file).not.toBeDisabled()
+    expect(file).toHaveFocus()
+    fireEvent.click(file)
+    expect(handlers.onFile).toHaveBeenCalledTimes(1)
+
+    update([{ ...t1, review_status: 'pushed' }, t2])
+    expect(rowButton('Second item', 'File')).toHaveFocus()
+  })
+
+  it('hands focus to the next row, else the previous row, else Close the meeting', () => {
+    const archived = (item: Task): Task => ({ ...item, review_status: 'archived' })
+    const update = liveView([t1, t2, t3])
+
+    rowButton('Second item', 'Archive').focus()
+    fireEvent.click(rowButton('Second item', 'Archive'))
+    update([t1, archived(t2), t3])
+    expect(rowButton('Third item', 'Archive')).toHaveFocus()
+
+    fireEvent.click(rowButton('Third item', 'Archive'))
+    update([t1, archived(t2), archived(t3)])
+    expect(rowButton('First item', 'Archive')).toHaveFocus()
+
+    fireEvent.click(rowButton('First item', 'Archive'))
+    update([archived(t1), archived(t2), archived(t3)])
+    expect(screen.getByRole('button', { name: 'Close the meeting' })).toHaveFocus()
+  })
+
+  it('leaves focus where the user moved it while the filing ran', () => {
+    const update = liveView([t1, t2])
+    const file = rowButton('First item', 'File')
+    file.focus()
+    fireEvent.click(file)
+    update([t1, t2], ['t1'])
+    const elsewhere = rowButton('Second item', 'Archive')
+    elsewhere.focus()
+    update([{ ...t1, review_status: 'pushed' }, t2])
+    expect(elsewhere).toHaveFocus()
+  })
+
+  it('takes no focus back after a failed filing once the user has moved it', async () => {
+    const update = liveView([t1, t2])
+    const file = rowButton('First item', 'File')
+    file.focus()
+    fireEvent.click(file)
+    update([t1, t2], ['t1'])
+    update([t1, t2])
+    expect(file).toHaveFocus()
+
+    // A click on the page itself: the blur settles before anything else runs.
+    await act(async () => { file.blur() })
+    update([{ ...t1, review_status: 'archived' }, t2])
+    expect(rowButton('Second item', 'File')).not.toHaveFocus()
   })
 })

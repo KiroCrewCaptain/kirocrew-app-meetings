@@ -581,13 +581,69 @@ describe('AgentPanel — editable minutes', () => {
     expect(screen.getByText(EDITABLE.edited)).toBeTruthy()
   })
 
-  it('disables the editor controls while a save is in flight', () => {
+  it('holds the editor controls while a save is in flight', () => {
     // Cancel is disabled too, not just Save: it discards the draft, so letting it
-    // fire mid-request would throw away text whose fate is still unknown.
-    const { openEditor } = mountEditable({ editSaving: true })
+    // fire mid-request would throw away text whose fate is still unknown. Save
+    // holds with `aria-disabled` instead, so a Save just pressed keeps focus.
+    const { openEditor, onSaveOutput } = mountEditable({ editSaving: true })
     openEditor()
-    expect((screen.getByText(EDITABLE.save) as HTMLButtonElement).disabled).toBe(true)
+    const save = screen.getByText(EDITABLE.save)
+    expect(save).toHaveAttribute('aria-disabled', 'true')
+    fireEvent.click(save)
+    expect(onSaveOutput).not.toHaveBeenCalled()
     expect((screen.getByText(EDITABLE.cancel) as HTMLButtonElement).disabled).toBe(true)
+  })
+
+  it('keeps focus on Save while the save runs, then hands it to Edit once the editor closes', async () => {
+    // A native `disabled` takes the focused Save out of the tab order, and the
+    // closing editor unmounts it (kirodotdev/KiroCrew#33008).
+    const pending = deferred()
+    const onSaveOutput = vi.fn(() => pending.promise)
+    const { openEditor } = mountEditable({ onSaveOutput })
+    fireEvent.change(openEditor(), { target: { value: '# Mine\n' } })
+    const save = screen.getByText(EDITABLE.save)
+    save.focus()
+    fireEvent.click(save)
+    expect(save).toHaveAttribute('aria-disabled', 'true')
+    expect(save).not.toBeDisabled()
+    expect(save).toHaveFocus()
+    fireEvent.click(save)
+    expect(onSaveOutput).toHaveBeenCalledTimes(1)
+
+    await act(async () => {
+      pending.resolve()
+      await pending.promise
+    })
+    expect(screen.getByLabelText(EDITABLE.edit)).toHaveFocus()
+  })
+
+  it('hands focus to Edit when Cancel closes the editor, the discard prompt included', async () => {
+    const { openEditor } = mountEditable()
+    openEditor()
+    const cancel = screen.getByText(EDITABLE.cancel)
+    cancel.focus()
+    fireEvent.click(cancel)
+    expect(screen.getByLabelText(EDITABLE.edit)).toHaveFocus()
+
+    fireEvent.change(openEditor(), { target: { value: 'scratch' } })
+    screen.getByText(EDITABLE.cancel).focus()
+    fireEvent.click(screen.getByText(EDITABLE.cancel))
+    const discard = within(screen.getByRole('dialog')).getByRole('button', { name: EDITABLE.discardDraft })
+    discard.focus()
+    await act(async () => {
+      fireEvent.click(discard)
+    })
+    expect(screen.getByLabelText(EDITABLE.edit)).toHaveFocus()
+  })
+
+  it('moves no focus when Save was pressed without focus on it', async () => {
+    // A pointer press that does not focus the button, as in Safari.
+    const { openEditor } = mountEditable()
+    fireEvent.change(openEditor(), { target: { value: '# Mine\n' } })
+    await act(async () => {
+      fireEvent.click(screen.getByText(EDITABLE.save))
+    })
+    expect(screen.getByLabelText(EDITABLE.edit)).not.toHaveFocus()
   })
 
   it('labels the save control Saving… only for this panel’s own in-flight save', async () => {

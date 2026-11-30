@@ -5,7 +5,7 @@
 // anything is still pending — that is the whole point of the step, and it is why
 // upstream called this view the task review.
 
-import { useId } from 'react'
+import { useId, useRef } from 'react'
 import { Archive, ArchiveRestore, CheckCheck, CircleCheck, ExternalLink, Loader2, Send } from 'lucide-react'
 
 import { i18nT } from './host/t'
@@ -13,6 +13,7 @@ import ErrorNotice from './host/ErrorNotice'
 import { Badge, Btn, Card, CardTitle, EmptyState, SendBtn, StatCard } from './host/ui'
 import { PRIORITY_LABEL_KEY, type Task, type TranscriptSegment } from './api'
 import TranscriptPanel from './components/TranscriptPanel'
+import { useFocusHandoff } from './hooks/useFocusHandoff'
 
 /**
  * Whether a filed-task reference URL is safe to put in an `href`.
@@ -27,6 +28,9 @@ function linkableUrl(ref: Task['filed_ref']): string | null {
   const url = ref?.url
   return url && /^https?:\/\//i.test(url) ? url : null
 }
+
+/** The two decisions a pending row's buttons make. */
+type RowAction = 'archive' | 'file'
 
 interface Props {
   tasks: Task[]
@@ -77,12 +81,30 @@ export default function TaskReviewView({
   const canClose = pending.length === 0
   const inFlight = new Set(filingIds)
   if (filing) inFlight.add(filing)
-  // Items being filed are left out, as their own Archive buttons are disabled. An
+  // Items being filed are left out, as their own Archive buttons refuse a press. An
   // archive that lands while a filing is in flight sticks when the filing fails,
   // so an item the user chose to file is silently archived and the meeting can close.
   const archivable = pending.filter(task => !inFlight.has(task.id))
   const skipsFiling = archivable.length < pending.length
   const skipsId = useId()
+
+  // Filing or archiving an item takes its row out of the pending list once the
+  // request lands, which unmounts the row's buttons. Focus held by one of them
+  // moves to the same button of the next pending row, else of the previous
+  // one, else to Close the meeting.
+  const rowButtons = useRef(new Map<string, HTMLButtonElement>())
+  const rowButtonRef = (action: RowAction, taskId: string) => (button: HTMLButtonElement | null) => {
+    if (button) rowButtons.current.set(`${action}:${taskId}`, button)
+    else rowButtons.current.delete(`${action}:${taskId}`)
+  }
+  const closeRef = useRef<HTMLButtonElement>(null)
+  const rowFocus = useFocusHandoff(({ action, taskId }: { action: RowAction; taskId: string }) => {
+    const at = tasks.findIndex(task => task.id === taskId)
+    const isPending = (task: Task) => task.review_status === 'pending'
+    const next = tasks.slice(at + 1).find(isPending)
+      ?? tasks.slice(0, Math.max(at, 0)).reverse().find(isPending)
+    return next === undefined ? closeRef.current : rowButtons.current.get(`${action}:${next.id}`)
+  })
 
   return (
     <div className="flex flex-col lg:flex-row h-full overflow-hidden">
@@ -155,17 +177,27 @@ export default function TaskReviewView({
                         </Badge>
                       </div>
                     </div>
+                    {/* While the item is being filed both buttons hold with
+                        `aria-disabled` plus the guard, NOT `disabled`, which
+                        leaves the tab order and drops the focus of a button
+                        just pressed to the page. */}
                     <Btn
-                      onClick={() => onArchive(task.id)}
-                      disabled={inFlight.has(task.id)}
+                      ref={rowButtonRef('archive', task.id)}
+                      {...rowFocus({ action: 'archive', taskId: task.id })}
+                      onClick={() => { if (!inFlight.has(task.id)) onArchive(task.id) }}
+                      aria-disabled={inFlight.has(task.id) || undefined}
+                      className="aria-disabled:opacity-30 aria-disabled:cursor-not-allowed"
                       aria-label={i18nT('apps.meetings.review.archive')}
                     >
                       <Archive className="lucide-inline" />
                       {i18nT('apps.meetings.review.archive')}
                     </Btn>
                     <SendBtn
-                      onClick={() => onFile(task.id)}
-                      disabled={inFlight.has(task.id)}
+                      ref={rowButtonRef('file', task.id)}
+                      {...rowFocus({ action: 'file', taskId: task.id })}
+                      onClick={() => { if (!inFlight.has(task.id)) onFile(task.id) }}
+                      aria-disabled={inFlight.has(task.id) || undefined}
+                      aria-busy={inFlight.has(task.id) || undefined}
                       aria-label={i18nT('apps.meetings.review.file')}
                     >
                       <Send className="lucide-inline" />
@@ -255,6 +287,7 @@ export default function TaskReviewView({
               this stop fails too. */}
           <ErrorNotice message={closing ? null : closeError} className="w-full max-w-md" />
           <SendBtn
+            ref={closeRef}
             onClick={onClose}
             // Disabled while the stop it asked for is in flight: End flushes the
             // held finals first, and a repeat inside that window must not queue
