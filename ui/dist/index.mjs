@@ -11082,6 +11082,19 @@ function AgentPanel({ agent, output, listening, chatView, edit, editSaving = fal
 		if (wasExpanded.current && !expanded) expandRef.current?.focus();
 		wasExpanded.current = expanded;
 	}, [expanded]);
+	const editRef = useRef(null);
+	const closeHandoff = useRef(false);
+	const armCloseHandoff = (event) => {
+		closeHandoff.current = event.currentTarget === document.activeElement;
+	};
+	const wasEditing = useRef(editing);
+	useEffect(() => {
+		const closed = wasEditing.current && !editing;
+		wasEditing.current = editing;
+		if (!closed || !closeHandoff.current) return;
+		closeHandoff.current = false;
+		if (document.activeElement === null || document.activeElement === document.body) editRef.current?.focus();
+	}, [editing]);
 	useEscapeLayer(expanded && onToggleExpanded != null, (e) => {
 		const verdict = escapeVerdictFor(e, expandRef.current?.closest("[data-agent-panel]") ?? null);
 		if (verdict === "take") onToggleExpanded?.();
@@ -11252,12 +11265,20 @@ function AgentPanel({ agent, output, listening, chatView, edit, editSaving = fal
 			/* @__PURE__ */ jsxs("div", {
 				className: "flex items-center justify-end gap-2",
 				children: [/* @__PURE__ */ jsx(Btn$1, {
-					onClick: () => void cancelEdit(),
+					onClick: (event) => {
+						armCloseHandoff(event);
+						cancelEdit();
+					},
 					disabled: editSaving,
 					children: i18nT("apps.meetings.agentPanel.cancel")
 				}), /* @__PURE__ */ jsx(SendBtn, {
-					onClick: saveDraft,
-					disabled: editSaving,
+					onClick: (event) => {
+						if (editSaving || savePending) return;
+						armCloseHandoff(event);
+						saveDraft();
+					},
+					"aria-disabled": editSaving || savePending || void 0,
+					"aria-busy": savePending || void 0,
 					children: savePending ? i18nT("apps.meetings.agentPanel.saving") : i18nT("apps.meetings.agentPanel.save")
 				})]
 			}),
@@ -11273,6 +11294,7 @@ function AgentPanel({ agent, output, listening, chatView, edit, editSaving = fal
 			(editable || edit && onRevertOutput) && /* @__PURE__ */ jsxs("div", {
 				className: "flex flex-wrap items-center justify-end gap-2 pt-2 border-t border-border",
 				children: [editable && /* @__PURE__ */ jsxs(Btn$1, {
+					ref: editRef,
 					onClick: () => setDraft({
 						seed: output,
 						text: output
@@ -15008,6 +15030,38 @@ function TranslationSidebar({ lines, languageLabel, pending, dropped, loading, o
 		]
 	});
 }
+// src/hooks/useFocusHandoff.ts
+/**
+* Moves keyboard focus on when a render removes the control that holds it.
+*
+* A control that a status change or a list update can remove spreads
+* `handoff(key)`. While it has focus it is held. Once a render has removed it
+* and focus fell to the page body, focus moves to `successor(key)`. Moving
+* focus elsewhere releases the hold, so focus the user moved is never taken.
+*/
+function useFocusHandoff(successor) {
+	const held = useRef(null);
+	useEffect(() => {
+		const hold = held.current;
+		if (hold === null || hold.control.isConnected) return;
+		held.current = null;
+		if (document.activeElement === null || document.activeElement === document.body) successor(hold.key)?.focus();
+	});
+	return (key) => ({
+		onFocus: (event) => {
+			held.current = {
+				control: event.currentTarget,
+				key
+			};
+		},
+		onBlur: (event) => {
+			const control = event.currentTarget;
+			queueMicrotask(() => {
+				if (control.isConnected && document.activeElement !== control && held.current?.control === control) held.current = null;
+			});
+		}
+	});
+}
 // src/TaskReviewView.tsx
 /**
 * Whether a filed-task reference URL is safe to put in an `href`.
@@ -15032,6 +15086,18 @@ function TaskReviewView({ tasks, transcript, partialTranscript, transcriptFull, 
 	const archivable = pending.filter((task) => !inFlight.has(task.id));
 	const skipsFiling = archivable.length < pending.length;
 	const skipsId = useId();
+	const rowButtons = useRef(/* @__PURE__ */ new Map());
+	const rowButtonRef = (action, taskId) => (button) => {
+		if (button) rowButtons.current.set(`${action}:${taskId}`, button);
+		else rowButtons.current.delete(`${action}:${taskId}`);
+	};
+	const closeRef = useRef(null);
+	const rowFocus = useFocusHandoff(({ action, taskId }) => {
+		const at = tasks.findIndex((task) => task.id === taskId);
+		const isPending = (task) => task.review_status === "pending";
+		const next = tasks.slice(at + 1).find(isPending) ?? tasks.slice(0, Math.max(at, 0)).reverse().find(isPending);
+		return next === void 0 ? closeRef.current : rowButtons.current.get(`${action}:${next.id}`);
+	});
 	return /* @__PURE__ */ jsxs("div", {
 		className: "flex flex-col lg:flex-row h-full overflow-hidden",
 		children: [/* @__PURE__ */ jsxs("div", {
@@ -15115,14 +15181,30 @@ function TaskReviewView({ tasks, transcript, partialTranscript, transcriptFull, 
 										})]
 									}),
 									/* @__PURE__ */ jsxs(Btn$1, {
-										onClick: () => onArchive(task.id),
-										disabled: inFlight.has(task.id),
+										ref: rowButtonRef("archive", task.id),
+										...rowFocus({
+											action: "archive",
+											taskId: task.id
+										}),
+										onClick: () => {
+											if (!inFlight.has(task.id)) onArchive(task.id);
+										},
+										"aria-disabled": inFlight.has(task.id) || void 0,
+										className: "aria-disabled:opacity-30 aria-disabled:cursor-not-allowed",
 										"aria-label": i18nT("apps.meetings.review.archive"),
 										children: [/* @__PURE__ */ jsx(Archive, { className: "lucide-inline" }), i18nT("apps.meetings.review.archive")]
 									}),
 									/* @__PURE__ */ jsxs(SendBtn, {
-										onClick: () => onFile(task.id),
-										disabled: inFlight.has(task.id),
+										ref: rowButtonRef("file", task.id),
+										...rowFocus({
+											action: "file",
+											taskId: task.id
+										}),
+										onClick: () => {
+											if (!inFlight.has(task.id)) onFile(task.id);
+										},
+										"aria-disabled": inFlight.has(task.id) || void 0,
+										"aria-busy": inFlight.has(task.id) || void 0,
 										"aria-label": i18nT("apps.meetings.review.file"),
 										children: [/* @__PURE__ */ jsx(Send, { className: "lucide-inline" }), inFlight.has(task.id) ? i18nT("apps.meetings.review.filing") : i18nT("apps.meetings.review.file")]
 									})
@@ -15183,6 +15265,7 @@ function TaskReviewView({ tasks, transcript, partialTranscript, transcriptFull, 
 						message: closing ? null : closeError,
 						className: "w-full max-w-md"
 					}), /* @__PURE__ */ jsxs(SendBtn, {
+						ref: closeRef,
 						onClick: onClose,
 						disabled: !canClose || closing || leaving,
 						"aria-busy": closing,
@@ -17265,6 +17348,8 @@ function MeetingView({ eventId, fallbackTitle, config, onBack, onOpenSettings, o
 	const [exportError, setExportError] = useState(null);
 	const { meta, status, agents, enabledAgents, enabledIds, mutedAgents, outputs, startError, startErrorMessage, startBlockingMeeting, transcriptionErrorMessage, transcriptionErrorCode, dismissStartError, dismissTranscriptionError, outputEdits, editingOutput, tasks, transcript, partialTranscript, transcriptFull, caption, chatViewAgents, selectedPreset, loading, error, agentsPaused, syncing, actions, pending, translation, note } = session;
 	const { expandedId, toggle: toggleExpanded } = useExpandedAgent(enabledAgents.map((agent) => agent.id));
+	const statusActionRef = useRef(null);
+	const statusFocus = useFocusHandoff(() => statusActionRef.current);
 	if (loading) return /* @__PURE__ */ jsx(Skeleton, { className: "h-40 m-6" });
 	if (error) return /* @__PURE__ */ jsx(ui_default$2, {
 		title: i18nT("apps.meetings.meeting.loadFailed"),
@@ -17345,20 +17430,37 @@ function MeetingView({ eventId, fallbackTitle, config, onBack, onOpenSettings, o
 							className: "flex items-center gap-2 flex-wrap justify-end",
 							children: [
 								(status === "idle" || status === "ended") && /* @__PURE__ */ jsxs(SendBtn, {
-									onClick: actions.start,
-									disabled: pending.starting,
+									ref: statusActionRef,
+									...statusFocus(),
+									onClick: () => {
+										if (!pending.starting) actions.start();
+									},
+									"aria-disabled": pending.starting || void 0,
+									"aria-busy": pending.starting || void 0,
 									"aria-label": status === "ended" ? i18nT("apps.meetings.meeting.restart") : i18nT("apps.meetings.meeting.start"),
 									children: [/* @__PURE__ */ jsx(Play, { className: "lucide-inline" }), status === "ended" ? i18nT("apps.meetings.meeting.restart") : i18nT("apps.meetings.meeting.start")]
 								}),
 								status === "active" && pending.settingStatus !== "reviewing" && /* @__PURE__ */ jsxs(Btn$1, {
-									onClick: actions.pause,
-									disabled: pending.settingStatus !== null,
+									ref: statusActionRef,
+									...statusFocus(),
+									onClick: () => {
+										if (pending.settingStatus === null) actions.pause();
+									},
+									"aria-disabled": pending.settingStatus !== null || void 0,
+									"aria-busy": pending.settingStatus === "paused" || void 0,
+									className: "aria-disabled:opacity-30 aria-disabled:cursor-not-allowed",
 									"aria-label": pending.settingStatus === "paused" ? i18nT("apps.meetings.meeting.pausing") : i18nT("apps.meetings.meeting.pause"),
 									children: [/* @__PURE__ */ jsx(Pause, { className: "lucide-inline" }), pending.settingStatus === "paused" ? i18nT("apps.meetings.meeting.pausing") : i18nT("apps.meetings.meeting.pause")]
 								}),
 								status === "paused" && /* @__PURE__ */ jsxs(Btn$1, {
-									onClick: actions.resume,
-									disabled: pending.settingStatus !== null,
+									ref: statusActionRef,
+									...statusFocus(),
+									onClick: () => {
+										if (pending.settingStatus === null) actions.resume();
+									},
+									"aria-disabled": pending.settingStatus !== null || void 0,
+									"aria-busy": pending.settingStatus === "active" || void 0,
+									className: "aria-disabled:opacity-30 aria-disabled:cursor-not-allowed",
 									"aria-label": pending.settingStatus === "active" ? i18nT("apps.meetings.meeting.resuming") : i18nT("apps.meetings.meeting.unpause"),
 									children: [/* @__PURE__ */ jsx(Play, { className: "lucide-inline" }), pending.settingStatus === "active" ? i18nT("apps.meetings.meeting.resuming") : i18nT("apps.meetings.meeting.unpause")]
 								}),
