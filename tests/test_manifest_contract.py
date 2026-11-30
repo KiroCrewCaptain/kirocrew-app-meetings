@@ -17,8 +17,9 @@ over unchanged:
 - a committed UI bundle that imports only the seven modules the dashboard
   provides, and from the two SDK modules only names every supported host exports
   (a named import of a missing export fails the whole bundle at load);
-- ``minKiroCrewVersion`` set, so a host without the App Kit seams refuses a
-  fresh install instead of serving a half-working app.
+- ``minKiroCrewVersion`` at the first Kiro Crew release with every App Kit seam
+  the backend asks for, so an older host refuses the install and the update
+  instead of serving a half-working app.
 """
 
 from __future__ import annotations
@@ -178,9 +179,22 @@ class TestTheBundle(unittest.TestCase):
         self.assertNotRegex(_text(), r"/(?:home|Users|workplace)/[A-Za-z]|[A-Za-z]:\\\\Users")
 
 
+#: Each Kiro Crew release and the App Kit seam level it ships
+#: (``apps/app_sdk_level.py`` at its tag), oldest first. The host compares a
+#: ``minKiroCrewVersion`` by its numeric release only, so a release is named X.Y.Z.
+_RELEASE_SDK_LEVELS: tuple[tuple[str, int], ...] = (("0.13.0", 9), ("0.14.0", 14))
+
+
 class TestTheManifest(unittest.TestCase):
     def test_declares_the_first_kiro_crew_with_the_seams(self) -> None:
-        self.assertEqual(_manifest().get("minKiroCrewVersion"), "0.13.0")
+        """The minimum is the first release whose level covers every seam ``_host`` asks
+        for: a host below it refuses the install and the update."""
+        from backend import _host
+
+        needed = max(_host.REQUIRED_SDK_LEVEL, _host.TURNS_SDK_LEVEL, *_host._SDK_LEVELS.values())
+        first = next((release for release, level in _RELEASE_SDK_LEVELS if level >= needed), "")
+        self.assertTrue(first, f"no listed Kiro Crew release ships App Kit level {needed}")
+        self.assertEqual(_manifest().get("minKiroCrewVersion"), first)
 
     def test_what_adoption_compares_is_the_builtins(self) -> None:
         manifest, builtin = _manifest(), _builtin()

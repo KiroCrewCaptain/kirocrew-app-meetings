@@ -246,7 +246,8 @@ why, and every gap that still needs a Kiro Crew change.
 
 ### What it needs from Kiro Crew
 
-Kiro Crew 0.13.0 or later (`minKiroCrewVersion`) with App Kit level 2. Level 1
+Kiro Crew 0.14.0 or later (`minKiroCrewVersion`), the first release with App Kit
+level 14, which the backend SDK controls below need. Level 1
 gives an app's hooks an owner gate (`ctx.require_owner`) and structural route
 records; level 2 adds agent turns (`ctx.turns`, granted by the manifest's
 `permissions.agentTurns`), which run the meeting's agents and its live
