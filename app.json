@@ -1,11 +1,11 @@
 {
   "name": "meetings",
-  "version": "0.1.5",
+  "version": "0.1.6",
   "displayName": "Meetings",
   "description": "An AI meeting assistant. Transcribes a live meeting, keeps structured notes and diagrams as it goes, extracts action items, and lets you review them before filing.",
   "author": "adunuthu",
   "license": "Apache-2.0",
-  "minKiroCrewVersion": "0.13.0",
+  "minKiroCrewVersion": "0.14.0",
   "tags": [
     "meetings",
     "transcription",
