@@ -1,3 +1,4 @@
+import * as sdk from "@kirocrew/app-sdk";
 import { activeLocale, fmtTime, useAppApi, useImeGuard, useLanguageGeneration, useNavigate, useNotify } from "@kirocrew/app-sdk";
 import * as React from "react";
 import H, { Children, Component, Fragment, cloneElement, createContext, createElement, forwardRef, isValidElement, useCallback, useContext, useEffect, useId, useInsertionEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -16218,6 +16219,22 @@ function useMeetingTranscription({ meetingId, onCaption, onFinal, onPartial, onC
 		supported: transcriptionSupported
 	};
 }
+// src/host/keepAlive.ts
+/**
+* Keeps the meeting page running, hidden, while it records.
+*
+* The page owns the microphone and the transcription socket, so leaving it for
+* another dashboard page used to stop the recording until the person came back.
+* The SDK's `useKeepAlive` (App Kit level 16) asks the dashboard to keep the page
+* mounted while `busy` is true and names it on every page with Open and Stop.
+* Feature-detected: an older host has no such export, and the page then closes on
+* leave as before.
+*/
+var hostUseKeepAlive = "useKeepAlive" in sdk ? sdk.useKeepAlive : void 0;
+/** Asks the dashboard to keep this page running while *recording* is true. */
+function useKeepPageWhileRecording(recording) {
+	hostUseKeepAlive?.(recording);
+}
 // src/hooks/useNoteDraft.ts
 var nextImagePlaceholder = 0;
 function insertPlaceholder(text, caret, token) {
@@ -16699,6 +16716,7 @@ function useMeetingSession({ eventId, fallbackTitle, config, notify }) {
 	});
 	const meta = metaQuery.data?.meta;
 	const status = meta?.status ?? "idle";
+	useKeepPageWhileRecording(status === "active");
 	/** Read by the transcription error callback, which must not re-bind per status. */
 	const statusRef = useRef(status);
 	statusRef.current = status;
