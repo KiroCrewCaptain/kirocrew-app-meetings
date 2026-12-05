@@ -934,6 +934,15 @@ class IcsCalendarProvider(CalendarProvider):
             if "://" in self._source
             else await self._read_file(self._source)
         )
+        # A page, a sign-in screen or an empty file parses to zero events, which a
+        # sync would cache over the last good calendar and report as a success.
+        # The header must be a line of its own, the way parse_ics reads BEGIN:VEVENT,
+        # so a page that only mentions it is refused too.
+        if not any(
+            line.strip().lstrip("\ufeff").upper() == "BEGIN:VCALENDAR"
+            for line in text.replace("\r\n", "\n").split("\n")
+        ):
+            raise CalendarError("calendar source is not an iCalendar document")
         # Parsing is pure CPU over a bounded (<=4 MiB) string, so it stays on the
         # loop; the two I/O paths above are the parts that were offloaded.
         return parse_ics(text, days=days)
