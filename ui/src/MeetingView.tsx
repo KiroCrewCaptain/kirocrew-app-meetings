@@ -176,6 +176,19 @@ export default function MeetingView({
     if (await unsavedMayBeDiscarded()) to()
   }
   const openMeeting = (id: string, title: string) => leave(() => onOpenMeeting?.(id, title))
+  // Turning an agent off removes its panel, and an unsaved minutes edit lives in
+  // that panel's own state, so it is asked about as the exits above are.
+  const toggleAgent = async (agentId: string, enable: boolean) => {
+    if (!enable && dirtyMinutes.current.has(agentId)) {
+      const discard = await confirm({
+        title: i18nT('apps.meetings.agentPanel.discardDraft'),
+        body: i18nT('apps.meetings.agentPanel.discardDraftHint'),
+        confirmLabel: i18nT('apps.meetings.agentPanel.discardDraft'),
+      })
+      if (!discard) return
+    }
+    actions.toggleAgent(agentId, enable)
+  }
   const [attachMenuOpen, setAttachMenuOpen] = useState(false)
   const [exportError, setExportError] = useState<string | null>(null)
 
@@ -537,7 +550,7 @@ export default function MeetingView({
           attachments={meta?.attachments ?? []}
           attachMenuOpen={attachMenuOpen}
           onPresetChange={session.setSelectedPreset}
-          onToggleAgent={actions.toggleAgent}
+          onToggleAgent={(agentId, enable) => { void toggleAgent(agentId, enable) }}
           onOpenSettings={() => { void leave(onOpenSettings) }}
           onToggleAttachMenu={() => setAttachMenuOpen(open => !open)}
           // AttachLinkPrompt owns cancellation when the live meeting leaves.
