@@ -560,6 +560,9 @@ def parse_ics(text: str, *, days: int = k.CALENDAR_SYNC_DAYS) -> list[CalendarEv
             # timestamp alone cannot prove it later (a real 00:00 meeting is
             # not all-day).
             current["all_day"] = _is_date_only(value)
+        elif name == "RECURRENCE-ID":
+            # An unreadable value still names one occurrence, so keep its text.
+            current["recurrence_id"] = _parse_dt(value, params) or value.strip()
         elif name == "DTEND":
             current["end"] = _parse_dt(value, params)
         elif name == "DURATION":
@@ -669,6 +672,15 @@ def _finalize_event(
         return redact(str(value or "").strip())[:_MAX_FIELD_LEN]
 
     uid = clean(raw.get("uid")) or f"ics-{int(start.timestamp())}"
+    # An edited occurrence of a recurring event repeats the series' UID and says
+    # which occurrence it replaces in RECURRENCE-ID; the UID alone would give every
+    # edited occurrence of the series one meeting id. The separator is a newline,
+    # which no unfolded UID line can contain, so no plain UID spells the same key.
+    recurrence_id = raw.get("recurrence_id")
+    if isinstance(recurrence_id, datetime):
+        uid = f"{uid}\n{int(recurrence_id.timestamp())}"
+    elif recurrence_id:
+        uid = f"{uid}\nraw:{clean(recurrence_id)}"
     return CalendarEvent(
         event_id=_event_id_for(uid),
         title=clean(raw.get("title")) or "Meeting",
