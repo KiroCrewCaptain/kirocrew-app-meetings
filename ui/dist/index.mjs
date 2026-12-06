@@ -17339,9 +17339,21 @@ function MeetingView({ eventId, fallbackTitle, config, onBack, onOpenSettings, o
 	const dirtyMinutes = useRef(/* @__PURE__ */ new Set());
 	const rootRef = useRef(null);
 	const { confirm, confirmDialog } = useConfirm();
-	const unsavedMayBeDiscarded = async () => {
+	const hasUnsentText = () => {
 		const inputs = rootRef.current?.querySelectorAll("input[data-unsent]");
-		const unsent = Array.from(inputs ?? []).some((input) => input.value.trim() !== "");
+		return Array.from(inputs ?? []).some((input) => input.value.trim() !== "");
+	};
+	useEffect(() => {
+		const warn = (event) => {
+			if (dirtyMinutes.current.size === 0 && !hasUnsentText()) return;
+			event.preventDefault();
+			event.returnValue = true;
+		};
+		window.addEventListener("beforeunload", warn);
+		return () => window.removeEventListener("beforeunload", warn);
+	}, []);
+	const unsavedMayBeDiscarded = async () => {
+		const unsent = hasUnsentText();
 		const minutes = dirtyMinutes.current.size > 0;
 		if (!minutes && !unsent) return true;
 		return confirm(unsent ? {

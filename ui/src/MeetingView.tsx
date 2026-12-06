@@ -125,18 +125,39 @@ export default function MeetingView({
   // only in the DOM under this root.
   const rootRef = useRef<HTMLDivElement>(null)
   const { confirm, confirmDialog } = useConfirm()
-  // Asks before an exit drops what this view holds and cannot keep: a minutes
-  // draft, or text typed and never sent. Blank text is what Send refuses, so it
-  // does not count. Checked only after the note save: these fields stay editable
-  // while the note saves, so a check made before it would miss text typed in the
-  // meantime. The dialog is modal, so nothing new is typed between its answer
-  // and the navigation. Both wordings name the exit and what is lost: confirming
-  // leaves the meeting, not just the editor.
-  const unsavedMayBeDiscarded = async () => {
+  // Text typed and never sent. Blank text is what Send refuses, so it does not count.
+  const hasUnsentText = () => {
     // `input` too: agent output renders under this root, and its sanitized
     // markdown may carry the same attribute on an element with no value.
     const inputs = rootRef.current?.querySelectorAll<HTMLInputElement>('input[data-unsent]')
-    const unsent = Array.from(inputs ?? []).some(input => input.value.trim() !== '')
+    return Array.from(inputs ?? []).some(input => input.value.trim() !== '')
+  }
+
+  // A reload or a closed tab drops the same minutes drafts and unsent text, and no
+  // in-app exit runs. This can only ask: `beforeunload` cannot await a save. The
+  // note draft is not part of this, `useNoteDraft` flushes it on `pagehide`. Both
+  // sources are read at event time, so the listener is added once and lets the
+  // page go whenever nothing is unsaved.
+  useEffect(() => {
+    const warn = (event: BeforeUnloadEvent) => {
+      if (dirtyMinutes.current.size === 0 && !hasUnsentText()) return
+      event.preventDefault()
+      // Legacy assignment as well: browsers disagree about which one arms the dialog,
+      // and the legacy path ignores an empty string.
+      event.returnValue = true
+    }
+    window.addEventListener('beforeunload', warn)
+    return () => window.removeEventListener('beforeunload', warn)
+  }, [])
+
+  // Asks before an exit drops what this view holds and cannot keep: a minutes
+  // draft, or unsent text. Checked only after the note save: these fields stay
+  // editable while the note saves, so a check made before it would miss text typed
+  // in the meantime. The dialog is modal, so nothing new is typed between its answer
+  // and the navigation. Both wordings name the exit and what is lost: confirming
+  // leaves the meeting, not just the editor.
+  const unsavedMayBeDiscarded = async () => {
+    const unsent = hasUnsentText()
     const minutes = dirtyMinutes.current.size > 0
     if (!minutes && !unsent) return true
     return confirm(
@@ -163,7 +184,8 @@ export default function MeetingView({
   // and navigates only once the note is on disk; a refusal keeps the user here, where
   // the panel is showing that refusal, instead of navigating away from the only copy.
   // Then it asks before dropping anything else unsaved (`unsavedMayBeDiscarded`).
-  // Browser-level navigation is not intercepted — see `useNoteDraft` for what covers it.
+  // A reload or a closed tab is covered by the `beforeunload` question above, and
+  // for the note by `useNoteDraft`.
   // `to` is where the exit goes: the meeting list by default, settings from the
   // agent bar or the transcription notice, or the meeting a refused start names;
   // each unmounts this view.
