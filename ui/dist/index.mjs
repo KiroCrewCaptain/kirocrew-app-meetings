@@ -17362,6 +17362,16 @@ function MeetingView({ eventId, fallbackTitle, config, onBack, onOpenSettings, o
 		if (await unsavedMayBeDiscarded()) to();
 	};
 	const openMeeting = (id, title) => leave(() => onOpenMeeting?.(id, title));
+	const toggleAgent = async (agentId, enable) => {
+		if (!enable && dirtyMinutes.current.has(agentId)) {
+			if (!await confirm({
+				title: i18nT("apps.meetings.agentPanel.discardDraft"),
+				body: i18nT("apps.meetings.agentPanel.discardDraftHint"),
+				confirmLabel: i18nT("apps.meetings.agentPanel.discardDraft")
+			})) return;
+		}
+		actions.toggleAgent(agentId, enable);
+	};
 	const [attachMenuOpen, setAttachMenuOpen] = useState(false);
 	const [exportError, setExportError] = useState(null);
 	const { meta, status, agents, enabledAgents, enabledIds, mutedAgents, outputs, startError, startErrorMessage, startBlockingMeeting, transcriptionErrorMessage, transcriptionErrorCode, dismissStartError, dismissTranscriptionError, outputEdits, editingOutput, tasks, transcript, partialTranscript, transcriptFull, caption, chatViewAgents, selectedPreset, loading, error, agentsPaused, syncing, actions, pending, translation, note } = session;
@@ -17594,7 +17604,9 @@ function MeetingView({ eventId, fallbackTitle, config, onBack, onOpenSettings, o
 						attachments: meta?.attachments ?? [],
 						attachMenuOpen,
 						onPresetChange: session.setSelectedPreset,
-						onToggleAgent: actions.toggleAgent,
+						onToggleAgent: (agentId, enable) => {
+							toggleAgent(agentId, enable);
+						},
 						onOpenSettings: () => {
 							leave(onOpenSettings);
 						},
