@@ -16698,6 +16698,7 @@ function useMeetingSession({ eventId, fallbackTitle, config, notify }) {
 		staleTime: Infinity,
 		retry: 1
 	});
+	const seeded = initQuery.data !== void 0;
 	const [startInFlight, setStartInFlight] = useState(false);
 	const statusInFlightRef = useRef(false);
 	const [flushingStatus, setFlushingStatus] = useState(null);
@@ -16706,7 +16707,7 @@ function useMeetingSession({ eventId, fallbackTitle, config, notify }) {
 	const metaQuery = useQuery({
 		queryKey: [...scope, "meta"],
 		queryFn: () => meetingsApi.meeting(meetingId),
-		enabled: initQuery.isSuccess,
+		enabled: seeded,
 		refetchInterval: (query) => metaPollInterval({
 			status: query.state.data?.meta?.status,
 			startInFlight,
@@ -16725,7 +16726,7 @@ function useMeetingSession({ eventId, fallbackTitle, config, notify }) {
 	const outputsQuery = useQuery({
 		queryKey: [...scope, "outputs"],
 		queryFn: () => meetingsApi.outputs(meetingId),
-		enabled: initQuery.isSuccess,
+		enabled: seeded,
 		refetchInterval: status === "active" ? config?.poll_interval_active ?? 5e3 : status === "paused" || status === "reviewing" ? config?.poll_interval_idle ?? 3e4 : false
 	});
 	const transcriptKey = [...scope, "transcript"];
@@ -16740,13 +16741,13 @@ function useMeetingSession({ eventId, fallbackTitle, config, notify }) {
 				next_cursor: page.next_cursor
 			};
 		},
-		enabled: initQuery.isSuccess,
+		enabled: seeded,
 		refetchInterval: status === "active" ? config?.poll_interval_active ?? 5e3 : status === "paused" || status === "reviewing" ? config?.poll_interval_idle ?? 3e4 : false
 	});
 	const noteQuery = useQuery({
 		queryKey: [...scope, "note"],
 		queryFn: () => meetingsApi.note(meetingId),
-		enabled: initQuery.isSuccess && noteOpen,
+		enabled: seeded && noteOpen,
 		refetchInterval: false,
 		refetchOnWindowFocus: false
 	});
@@ -16837,7 +16838,7 @@ function useMeetingSession({ eventId, fallbackTitle, config, notify }) {
 				languageLabel: page.language_label
 			};
 		},
-		enabled: initQuery.isSuccess && translationOpen && Boolean(translationLanguage),
+		enabled: seeded && translationOpen && Boolean(translationLanguage),
 		refetchInterval: status === "active" ? config?.poll_interval_active ?? 5e3 : status === "paused" || status === "reviewing" ? config?.poll_interval_idle ?? 3e4 : false
 	});
 	const editOutputMutation = useMutation({
@@ -17167,7 +17168,7 @@ function useMeetingSession({ eventId, fallbackTitle, config, notify }) {
 		},
 		setTranslationOpen,
 		loading: initQuery.isLoading || metaQuery.isLoading,
-		error: initQuery.error ?? metaQuery.error,
+		error: (seeded ? null : initQuery.error) ?? (metaQuery.data === void 0 ? metaQuery.error : null),
 		/** Why the last End failed, kept for the review view until the next End's request starts. */
 		stopError: stopMutation.error,
 		agentsPaused: Boolean(live?.agents_paused),
