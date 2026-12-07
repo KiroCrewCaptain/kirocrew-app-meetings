@@ -317,6 +317,10 @@ export function useMeetingSession({ eventId, fallbackTitle, config, notify }: Op
     staleTime: Infinity,
     retry: 1,
   })
+  // The seed files exist once init has answered once. A later refetch that fails
+  // (reopening the meeting invalidates it) flips `isSuccess` off but leaves the data,
+  // and must not switch off every read below and freeze a live meeting.
+  const seeded = initQuery.data !== undefined
 
   // Whether a start is waiting on the server. Drives the poll that lets the UI see
   // `active` while `POST /start` is still initializing agents — see
@@ -352,7 +356,7 @@ export function useMeetingSession({ eventId, fallbackTitle, config, notify }: Op
   const metaQuery = useQuery({
     queryKey: [...scope, 'meta'],
     queryFn: () => meetingsApi.meeting(meetingId),
-    enabled: initQuery.isSuccess,
+    enabled: seeded,
     refetchInterval: query =>
       metaPollInterval({
         status: query.state.data?.meta?.status,
@@ -381,7 +385,7 @@ export function useMeetingSession({ eventId, fallbackTitle, config, notify }: Op
   const outputsQuery = useQuery({
     queryKey: [...scope, 'outputs'],
     queryFn: () => meetingsApi.outputs(meetingId),
-    enabled: initQuery.isSuccess,
+    enabled: seeded,
     refetchInterval: status === 'active'
       ? (config?.poll_interval_active ?? 5000)
       : status === 'paused' || status === 'reviewing'
@@ -404,7 +408,7 @@ export function useMeetingSession({ eventId, fallbackTitle, config, notify }: Op
         next_cursor: page.next_cursor,
       }
     },
-    enabled: initQuery.isSuccess,
+    enabled: seeded,
     refetchInterval: status === 'active'
       ? (config?.poll_interval_active ?? 5000)
       : status === 'paused' || status === 'reviewing'
@@ -421,7 +425,7 @@ export function useMeetingSession({ eventId, fallbackTitle, config, notify }: Op
   const noteQuery = useQuery({
     queryKey: [...scope, 'note'],
     queryFn: () => meetingsApi.note(meetingId),
-    enabled: initQuery.isSuccess && noteOpen,
+    enabled: seeded && noteOpen,
     refetchInterval: false,
     refetchOnWindowFocus: false,
   })
@@ -577,7 +581,7 @@ export function useMeetingSession({ eventId, fallbackTitle, config, notify }: Op
     },
     // Only while the panel is OPEN and a language is configured. Translation is
     // off by default, and polling for a feature nobody enabled would be pure waste.
-    enabled: initQuery.isSuccess && translationOpen && Boolean(translationLanguage),
+    enabled: seeded && translationOpen && Boolean(translationLanguage),
     // Same ladder as the outputs/transcript queries: pausing does not clear the
     // backend queue, so the worker keeps draining lines while paused/reviewing —
     // stopping the poll entirely would freeze the panel mid-sentence and never
@@ -1126,7 +1130,12 @@ export function useMeetingSession({ eventId, fallbackTitle, config, notify }: Op
     },
     setTranslationOpen,
     loading: initQuery.isLoading || metaQuery.isLoading,
-    error: (initQuery.error ?? metaQuery.error) as Error | null,
+    // Only a read that never loaded is a load failure. A refetch that fails after a good
+    // load keeps the last data and still sets `error`, which would swap the whole live
+    // meeting for the load-failed notice until the next poll lands (the same rule as
+    // `noteLoadFailed` above).
+    error: ((seeded ? null : initQuery.error) ??
+      (metaQuery.data === undefined ? metaQuery.error : null)) as Error | null,
     /** Why the last End failed, kept for the review view until the next End's request starts. */
     stopError: stopMutation.error,
     agentsPaused: Boolean(live?.agents_paused),
