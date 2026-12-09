@@ -49,7 +49,7 @@ All paths are under `~/.kiro/crew/apps/meetings/data/`:
 | `meetings/<id>/tasks.json` | that meeting's extracted action items |
 | `meetings/<id>/<agent-id>.md` | a markdown agent's output (e.g. `note-taker.md`) |
 | `meetings/<id>/<agent-id>.html` | an HTML agent's output (e.g. `sketch-artist.html`) |
-| `meetings/<id>/transcript.jsonl` | the raw transcript, one finalized speech segment per line — read this instead of asking the user to re-summarize |
+| `meetings/<id>/transcript.jsonl` | the transcript after dictionary correction, one finalized speech segment per line — read this instead of asking the user to re-summarize |
 | `meetings/<id>/translations.json` | per-line translations for the live translation panel |
 | `edits/<id>/<agent-id>.md` | the user's edit of a markdown output — not readable by agents (see above) |
 

@@ -155,7 +155,8 @@ the agents get ready; what is said in that time is kept and passed on.
    **Agents** sets which agents a new meeting starts with. **Speech dictionary**
    fixes a word speech recognition keeps getting wrong (for example a product
    name): add the correct spelling and the ways it is misheard, and every later
-   line is corrected before the agents see it.
+   line is corrected before it is saved to the transcript and before the agents
+   see it.
 
 Limits worth knowing: the agents write roughly every 30 seconds, not word by word.
 What they are given is the transcript, the meeting title and any links or files

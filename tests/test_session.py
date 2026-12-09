@@ -740,6 +740,48 @@ class TestMeetingSession:
         session.broadcast("we switched to dynamo db")
         assert list(queued) == ["we switched to DynamoDB"]
 
+    @staticmethod
+    def _overlapping_terms() -> None:
+        sess.shared_dictionary().load_terms(
+            [
+                {"correct": "Kube", "aliases": ["cube"]},
+                {"correct": "Cube Root", "aliases": ["kube root"]},
+            ]
+        )
+
+    def test_a_second_dictionary_pass_rewrites_overlapping_terms(self, root: Path):
+        self._overlapping_terms()
+        session = self._session(root)
+        session.broadcast("Cube Root")
+        assert session.agents["note-taker"].queue == ["Kube Root"]
+
+    def test_broadcast_skips_the_dictionary_for_an_already_corrected_line(self, root: Path):
+        self._overlapping_terms()
+        session = self._session(root)
+        session.broadcast("Cube Root", already_corrected=True)
+        assert session.agents["note-taker"].queue == ["Cube Root"]
+
+    def test_an_already_corrected_line_is_still_clamped_and_noise_filtered(self, root: Path):
+        session = self._session(root)
+        assert session.broadcast("uh", already_corrected=True) == 0
+        session.broadcast("x" * (k.MAX_TRANSCRIPT_CHARS + 500), already_corrected=True)
+        assert len(session.agents["note-taker"].queue[0]) == k.MAX_TRANSCRIPT_CHARS
+
+    def test_an_already_corrected_chat_line_reaches_translation_with_one_pass(self, root: Path):
+        self._overlapping_terms()
+        session = self._session(root)
+        queued = self._queued(session)
+        session.broadcast(f"{k.CHAT_PREFIX} Cube Root", already_corrected=True)
+        assert list(queued) == ["Cube Root"]
+
+    def test_buffer_during_init_skips_the_dictionary_for_an_already_corrected_line(
+        self, root: Path
+    ):
+        self._overlapping_terms()
+        session = self._session(root)
+        assert session.buffer_during_init("Cube Root", already_corrected=True) is True
+        assert [line for line, _recipients in session.init_buffer] == ["Cube Root"]
+
     def test_expiry(self, root: Path):
         session = self._session(root)
         assert session.expired is False

@@ -963,6 +963,8 @@ class TestImport:
     ):
         """Imported text goes through the SAME pipeline as speech, corrections included.
 
+        The corrections show in the stored transcript as well as the agent queue.
+
         This is the whole argument for dispatching rather than storing: nothing had
         to be re-implemented for import, and nothing can drift.
         """
@@ -981,6 +983,10 @@ class TestImport:
             assert session is not None
             queued = next(iter(session.agents.values())).queue
             assert any("Kubernetes" in line for line in queued)
+            body = await (await client.get(f"{BASE}/meetings/standup/transcript")).json()
+            assert [segment["text"] for segment in body["segments"]] == [
+                "we deployed it to Kubernetes today"
+            ]
 
     @pytest.mark.asyncio
     async def test_a_muted_agent_is_skipped(self, app, fake_sessions, monkeypatch):

@@ -36,6 +36,7 @@ from synthetic_credentials import github_classic
 
 from backend import constants as k
 from backend import store
+from backend._host import WITHHELD
 from backend.domain import session as sess
 from backend.routes import _common
 from waits import await_until
@@ -623,6 +624,116 @@ class TestAgentRoutes:
             assert body["segment"]["text"] == "actually the owner is Bob"
 
     @pytest.mark.asyncio
+    async def test_dispatch_stores_the_dictionary_corrected_line(self, app, fake_sessions):
+        async with client_for(app) as client:
+            session = await _start_and_get_session(client)
+            await client.post(
+                f"{BASE}/dictionary",
+                json={"correct": "Kubernetes ☸", "aliases": ["C++", "Q-R-N-Eats"]},
+            )
+            resp = await client.post(
+                f"{BASE}/meetings/standup/dispatch",
+                json={"text": "Did the C++ build pass on the Q-R-N-Eats nodes?"},
+            )
+            body = await resp.json()
+            expected = "Did the Kubernetes ☸ build pass on the Kubernetes ☸ nodes?"
+            assert body["text"] == expected
+            assert body["segment"]["text"] == expected
+            transcript = await (await client.get(f"{BASE}/meetings/standup/transcript")).json()
+            assert [segment["text"] for segment in transcript["segments"]] == [expected]
+            assert session.agents["note-taker"].queue == [expected]
+
+    @pytest.mark.asyncio
+    async def test_dispatch_leaves_a_line_without_an_alias_unchanged(self, app, fake_sessions):
+        async with client_for(app) as client:
+            session = await _start_and_get_session(client)
+            await client.post(
+                f"{BASE}/dictionary", json={"correct": "Kubernetes ☸", "aliases": ["C++"]}
+            )
+            resp = await client.post(
+                f"{BASE}/meetings/standup/dispatch", json={"text": "the build passed"}
+            )
+            body = await resp.json()
+            assert body["segment"]["text"] == "the build passed"
+            assert session.agents["note-taker"].queue == ["the build passed"]
+
+    @pytest.mark.asyncio
+    async def test_dispatch_with_an_empty_dictionary_changes_nothing(self, app, fake_sessions):
+        async with client_for(app) as client:
+            session = await _start_and_get_session(client)
+            sess.shared_dictionary().load_terms([])
+            resp = await client.post(
+                f"{BASE}/meetings/standup/dispatch", json={"text": "the build passed"}
+            )
+            body = await resp.json()
+            assert body["segment"]["text"] == "the build passed"
+            assert session.agents["note-taker"].queue == ["the build passed"]
+
+    @pytest.mark.asyncio
+    async def test_dispatch_applies_the_dictionary_once(self, app, fake_sessions):
+        """A second pass over overlapping terms would turn "Cube Root" back into "Kube Root"."""
+        async with client_for(app) as client:
+            session = await _start_and_get_session(client)
+            await client.post(f"{BASE}/dictionary", json={"correct": "Kube", "aliases": ["cube"]})
+            await client.post(
+                f"{BASE}/dictionary", json={"correct": "Cube Root", "aliases": ["kube root"]}
+            )
+            resp = await client.post(
+                f"{BASE}/meetings/standup/dispatch", json={"text": "the kube root"}
+            )
+            body = await resp.json()
+            assert body["segment"]["text"] == "the Cube Root"
+            assert session.agents["note-taker"].queue == ["the Cube Root"]
+
+    @pytest.mark.asyncio
+    async def test_dispatch_never_corrects_the_chat_marker(self, app, fake_sessions):
+        async with client_for(app) as client:
+            session = await _start_and_get_session(client)
+            await client.post(
+                f"{BASE}/dictionary", json={"correct": "Kubernetes", "aliases": ["chat"]}
+            )
+            resp = await client.post(
+                f"{BASE}/meetings/standup/dispatch",
+                json={"text": "the chat is open", "chat": True},
+            )
+            body = await resp.json()
+            assert body["text"] == f"{k.CHAT_PREFIX} the Kubernetes is open"
+            assert body["segment"]["text"] == "the Kubernetes is open"
+            assert session.agents["note-taker"].queue == [body["text"]]
+
+    @pytest.mark.asyncio
+    async def test_dispatch_stores_a_corrected_line_longer_than_the_agent_cap(
+        self, app, fake_sessions
+    ):
+        async with client_for(app) as client:
+            session = await _start_and_get_session(client)
+            await client.post(f"{BASE}/dictionary", json={"correct": "Kubernetes", "aliases": ["k"]})
+            resp = await client.post(
+                f"{BASE}/meetings/standup/dispatch", json={"text": " ".join(["k"] * 1500)}
+            )
+            body = await resp.json()
+            assert body["segment"]["text"] == " ".join(["Kubernetes"] * 1500)
+            assert len(session.agents["note-taker"].queue[0]) == k.MAX_TRANSCRIPT_CHARS
+
+    @pytest.mark.asyncio
+    async def test_dispatch_does_not_correct_withheld_text(
+        self, app, fake_sessions, monkeypatch: pytest.MonkeyPatch
+    ):
+        monkeypatch.setattr(_common, "redact", lambda _text: WITHHELD)
+        async with client_for(app) as client:
+            session = await _start_and_get_session(client)
+            await client.post(
+                f"{BASE}/dictionary", json={"correct": "Kubernetes", "aliases": ["withheld"]}
+            )
+            resp = await client.post(
+                f"{BASE}/meetings/standup/dispatch", json={"text": "anything"}
+            )
+            body = await resp.json()
+            assert body["text"] == WITHHELD
+            assert body["segment"]["text"] == WITHHELD
+            assert session.agents["note-taker"].queue == [WITHHELD]
+
+    @pytest.mark.asyncio
     async def test_transcript_for_a_legacy_meeting_is_empty(self, app):
         async with client_for(app) as client:
             await client.post(f"{BASE}/meetings/legacy/init", json={})
@@ -1025,6 +1136,28 @@ class TestSpeechDuringAgentInitIsHeldNotRefused:
         start = asyncio.create_task(client.post(f"{BASE}/meetings/{meeting_id}/start", json={}))
         await await_until(entered)
         return start, release
+
+    @pytest.mark.asyncio
+    async def test_a_line_held_during_init_is_corrected_once(
+        self, app, fake_sessions, monkeypatch: pytest.MonkeyPatch
+    ):
+        """A second pass over overlapping terms would turn "Cube Root" into "Kube Root"."""
+        async with client_for(app) as client:
+            await client.post(f"{BASE}/dictionary", json={"correct": "Kube", "aliases": ["cube"]})
+            await client.post(
+                f"{BASE}/dictionary", json={"correct": "Cube Root", "aliases": ["kube root"]}
+            )
+            start, release = await self._start_paused_in_init(client, monkeypatch)
+            resp = await client.post(
+                f"{BASE}/meetings/standup/dispatch", json={"text": "the kube root"}
+            )
+            body = await resp.json()
+            assert body["segment"]["text"] == "the Cube Root"
+            session = _common.ACTIVE.get("standup")
+            assert session is not None
+            assert _held_lines(session) == ["the Cube Root"]
+            release.set()
+            assert (await start).status == 200
 
     @staticmethod
     async def _wait_for_agent_flush(session, agent_id: str) -> None:
