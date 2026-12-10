@@ -23,7 +23,7 @@ import re
 import uuid
 from datetime import datetime, timezone
 from http import HTTPStatus
-from typing import Any
+from typing import Any, Callable
 
 from aiohttp import BodyPartReader, web
 
@@ -323,7 +323,36 @@ async def handle_start_meeting(request: web.Request) -> web.Response:
     agents_enabled = field_str_list(body, "agents_enabled")
     muted = field_str_list(body, "muted_agents") or []
     is_restart = bool(body.get("restart") is True)
+    return await start_meeting(
+        meeting_id,
+        title=title,
+        preset=preset,
+        agents_enabled=agents_enabled,
+        muted=muted,
+        is_restart=is_restart,
+        root=root,
+    )
 
+
+async def start_meeting(
+    meeting_id: str,
+    *,
+    title: str,
+    preset: str,
+    agents_enabled: list[str] | None,
+    muted: list[str],
+    is_restart: bool,
+    root: Any,
+    on_active: Callable[[], None] | None = None,
+) -> web.Response:
+    """Start *meeting_id* from already-validated fields; the start route's whole body.
+
+    Shared with the call watcher (:mod:`..call_watcher`), which starts a meeting
+    with no request behind it, so both reach the same lock, guard and agent init.
+    Answers 409 ``meeting_already_active`` while another meeting is live.
+    *on_active* runs once the meeting reads ``active`` on disk, before its agents
+    are initialized.
+    """
     # One critical section from the "is another meeting active?" read through to the
     # install. Both the metadata IO and the drain below are awaits, so two starts
     # interleaving in that gap would BOTH pass the check and the second would replace
@@ -372,6 +401,8 @@ async def handle_start_meeting(request: web.Request) -> web.Response:
         meta, config = await asyncio.to_thread(
             _begin_meeting, meeting_id, agents_enabled, redact(title), preset, muted, root
         )
+        if on_active is not None:
+            on_active()
         session = sess.MeetingSession(
             meeting_id=meeting_id,
             turns=_host.turns(),
@@ -608,8 +639,11 @@ async def handle_stop_meeting(request: web.Request) -> web.Response:
     only means something to an initialized agent), and a start landing mid-stop waits
     for the teardown to complete rather than installing a session the stop then drops.
     """
-    meeting_id = _meeting_id(request)
-    root = data_root(request)
+    return await stop_meeting(_meeting_id(request), data_root(request))
+
+
+async def stop_meeting(meeting_id: str, root: Any) -> web.Response:
+    """End *meeting_id*; the stop route's whole body, shared with the call watcher."""
     async with START_LOCK:
         async with DISPATCH_LOCK:
             session = ACTIVE.get(meeting_id)

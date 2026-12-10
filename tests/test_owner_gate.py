@@ -35,6 +35,7 @@ pytestmark = pytest.mark.asyncio
 
 GATED = {
     ("PUT", "/settings"): "meetings.put_config",
+    ("POST", "/auto-start/heartbeat"): "meetings.auto_start_heartbeat",
     ("POST", "/dictionary"): "meetings.add_dictionary_term",
     ("POST", "/dictionary/remove"): "meetings.remove_dictionary_term",
     ("PATCH", "/meetings/{meeting_id}"): "meetings.rename",

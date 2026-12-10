@@ -23,11 +23,13 @@ import logging
 from typing import Any
 
 from .. import calendar_poller
+from .. import call_watcher
 from .. import constants as k
 from .. import store
 from ..domain import session as sess
 from . import agents as agents_routes
 from . import audio_import as import_routes
+from . import auto_start as auto_start_routes
 from . import calendar as calendar_routes
 from . import meeting_lifecycle as lifecycle_routes
 from . import settings as settings_routes
@@ -164,12 +166,16 @@ async def start(app: Any) -> None:
         await calendar_poller.start_poller(app)
     except Exception:  # pragma: no cover — defensive
         logger.warning("meetings: could not start the calendar poller", exc_info=True)
+    try:
+        await call_watcher.start_watcher(app)
+    except Exception:  # pragma: no cover — defensive
+        logger.warning("meetings: could not start the call watcher", exc_info=True)
 
 
 async def stop(app: Any) -> None:
-    """The app's shutdown work, in order: stop the poller, then end the live meeting.
+    """The app's shutdown work: stop the poller and the call watcher, then end the live meeting.
 
-    The poller goes first so no tick can pre-create a meeting while the live
+    They go first so no tick can pre-create or start a meeting while the live
     session is being torn down. Runs on disable and uninstall as well as at
     gateway exit.
     """
@@ -177,6 +183,10 @@ async def stop(app: Any) -> None:
         await calendar_poller.stop_poller(app)
     except Exception:  # pragma: no cover — defensive
         logger.debug("meetings: calendar poller stop failed", exc_info=True)
+    try:
+        await call_watcher.stop_watcher(app)
+    except Exception:  # pragma: no cover — defensive
+        logger.debug("meetings: call watcher stop failed", exc_info=True)
     await _on_cleanup(app)
 
 
@@ -218,6 +228,17 @@ def route_table() -> list[Route]:
         Route("GET", "/calendar", route(calendar_routes.handle_get_calendar)),
         Route("POST", "/calendar/sync", route(calendar_routes.handle_calendar_sync)),
         Route("GET", "/calendar/providers", route(calendar_routes.handle_calendar_providers)),
+        # Starting a meeting with a call
+        Route("GET", "/auto-start", route(auto_start_routes.handle_get_auto_start)),
+        Route(
+            "POST",
+            "/auto-start/heartbeat",
+            route(
+                require_owner("meetings.auto_start_heartbeat")(
+                    auto_start_routes.handle_auto_start_heartbeat
+                )
+            ),
+        ),
         # Agents + dispatcher
         Route("GET", "/agents", route(agents_routes.handle_get_agents)),
         Route("GET", "/status", route(agents_routes.handle_status)),
