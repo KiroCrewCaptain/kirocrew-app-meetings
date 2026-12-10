@@ -925,9 +925,9 @@ class TestConcurrentStartsAreSerialized:
         starts = [
             fn
             for fn in ast.walk(tree)
-            if isinstance(fn, ast.AsyncFunctionDef) and fn.name == "handle_start_meeting"
+            if isinstance(fn, ast.AsyncFunctionDef) and fn.name == "start_meeting"
         ]
-        assert starts, "handle_start_meeting not found — did it move?"
+        assert starts, "start_meeting not found — did it move?"
 
         guarded: list[str] = []
         for node in ast.walk(starts[0]):
@@ -1199,7 +1199,7 @@ class TestStartAndStopAreSerialized:
         start = next(
             fn
             for fn in ast.walk(tree)
-            if isinstance(fn, ast.AsyncFunctionDef) and fn.name == "handle_start_meeting"
+            if isinstance(fn, ast.AsyncFunctionDef) and fn.name == "start_meeting"
         )
         guarded = [
             node
@@ -1224,7 +1224,7 @@ class TestStartAndStopAreSerialized:
         stop = next(
             fn
             for fn in ast.walk(tree)
-            if isinstance(fn, ast.AsyncFunctionDef) and fn.name == "handle_stop_meeting"
+            if isinstance(fn, ast.AsyncFunctionDef) and fn.name == "stop_meeting"
         )
         locked = [
             node

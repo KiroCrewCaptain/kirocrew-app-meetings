@@ -295,6 +295,9 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "poll_interval_idle": 30000,
     # "" = off. Live translation costs one model call per spoken line.
     "translation_language": k.DEFAULT_TRANSLATION_LANG,
+    # Start recording when a Zoom call or a Slack huddle starts (call_watcher.py).
+    # Off by default: it opens the microphone without a press of Start.
+    "auto_start_calls": False,
 }
 
 
