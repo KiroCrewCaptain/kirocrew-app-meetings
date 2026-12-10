@@ -58,6 +58,16 @@ export default function SettingsView({ onBack, notify }: Props) {
   const taskProviders = configQuery.data?.task_providers ?? []
   const translationLanguages = configQuery.data?.translation_languages ?? []
   const terms = dictionaryQuery.data?.terms ?? []
+  const autoStartOn = config?.auto_start_calls === true
+  // Read only, never the heartbeat: this page holds no microphone, so it must not
+  // count as a page a call may start a meeting for.
+  const autoStartQuery = useQuery({
+    queryKey: ['meetings', 'autoStart', 'status'],
+    queryFn: meetingsApi.autoStart,
+    enabled: autoStartOn,
+    refetchInterval: 5_000,
+    retry: false,
+  })
 
   const saveConfig = useMutation({
     mutationFn: (patch: Partial<MeetingsConfig>) => meetingsApi.saveConfig(patch),
@@ -270,6 +280,31 @@ export default function SettingsView({ onBack, notify }: Props) {
               {i18nT('apps.meetings.settings.calendarSourceHint')}
             </p>
           )}
+        </Card>
+
+        <Card>
+          <CardTitle>{i18nT('apps.meetings.settings.autoStartTitle')}</CardTitle>
+          <p className="text-[13px] text-muted mb-3">
+            {i18nT('apps.meetings.settings.autoStartHelp')}
+          </p>
+          <div className="flex items-center gap-3">
+            <span className="text-sm text-text">
+              {i18nT('apps.meetings.settings.autoStartToggle')}
+            </span>
+            <Toggle
+              checked={autoStartOn}
+              onChange={value => patch({ auto_start_calls: value })}
+              label={i18nT('apps.meetings.settings.autoStartToggle')}
+            />
+          </div>
+          {autoStartOn &&
+          autoStartQuery.data &&
+          !autoStartQuery.data.supported &&
+          autoStartQuery.data.reason !== 'off' ? (
+            <p className="text-[12px] text-muted mt-2" role="status">
+              {i18nT('apps.meetings.settings.autoStartUnsupported')}
+            </p>
+          ) : null}
         </Card>
 
         <Card>

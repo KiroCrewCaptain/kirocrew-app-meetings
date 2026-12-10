@@ -230,6 +230,7 @@ async def handle_put_config(request: web.Request) -> web.Response:
         # OFF rather than falling back to a language nobody chose — this decides
         # whether the app makes a model call per spoken line.
         "translation_language": translation_language,
+        "auto_start_calls": field_bool(incoming, "auto_start_calls", default=False),
     }
     # A single write, wrapped inline: the replacement config is built entirely from
     # the validated request body, so there is nothing read from disk to keep it

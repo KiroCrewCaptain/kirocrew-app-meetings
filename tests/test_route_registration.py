@@ -76,6 +76,12 @@ BUILTIN_ROUTES = {
     ("POST", "/meetings/{meeting_id}/tasks/review"),
 }
 
+#: Routes this repository added after the port.
+APP_ROUTES = {
+    ("GET", "/auto-start"),
+    ("POST", "/auto-start/heartbeat"),
+}
+
 #: Suffixes under ``/api/apps/{name}/`` the gateway answers itself, before the
 #: registry's catch-all is consulted (``apps/routes.py``, ``dashboard/routes/system.py``).
 GATEWAY_OWNED = {
@@ -95,8 +101,8 @@ GATEWAY_OWNED = {
 
 class TestRouteRegistration:
     def test_the_table_is_the_builtins(self):
-        assert {(r.method, r.path) for r in route_table()} == BUILTIN_ROUTES
-        assert len(route_table()) == len(BUILTIN_ROUTES)
+        assert {(r.method, r.path) for r in route_table()} == BUILTIN_ROUTES | APP_ROUTES
+        assert len(route_table()) == len(BUILTIN_ROUTES | APP_ROUTES)
 
     def test_no_route_sits_on_a_gateway_owned_suffix(self):
         for record in route_table():
@@ -124,7 +130,7 @@ class TestRouteRegistration:
         ctx = FakeCtx(data_dir=tmp_path / "fresh-data")
         records = hooks.register_routes(ctx)
         assert _host.bound() is ctx
-        assert len(records) == len(BUILTIN_ROUTES)
+        assert len(records) == len(BUILTIN_ROUTES | APP_ROUTES)
         assert not (tmp_path / "fresh-data").exists()
 
     def test_a_fresh_context_replaces_the_old_one(self, tmp_path: Path):

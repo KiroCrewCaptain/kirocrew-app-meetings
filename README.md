@@ -155,7 +155,10 @@ the agents get ready; what is said in that time is kept and passed on.
    **Agents** sets which agents a new meeting starts with. **Speech dictionary**
    fixes a word speech recognition keeps getting wrong (for example a product
    name): add the correct spelling and the ways it is misheard, and every later
-   line is corrected before the agents see it.
+   line is corrected before the agents see it. **Start with calls** starts a
+   meeting by itself within a few seconds of a Zoom call or a Slack huddle
+   starting, and ends it five minutes after the call ends (see the limits
+   below).
 
 Limits worth knowing: the agents write roughly every 30 seconds, not word by word.
 What they are given is the transcript, the meeting title and any links or files
@@ -164,6 +167,38 @@ you attach. Like other Kiro Crew agents, each one also has the ordinary file too
 your Kiro Crew's security settings let agents reach; nothing keeps them inside the
 meeting's own folder. They never file an action item themselves; only **File**
 does.
+
+**Start with calls** is off until you turn it on in **Settings**. It works only
+on a Mac with macOS 14 or later, and only when Kiro Crew runs on the same Mac as
+the Zoom or Slack app: it notices the call by the app using the microphone, so
+a call in a browser tab, on another computer, or before macOS 14 is not seen
+(Settings says so). Keep the **Meetings** page open on its meeting list, or on
+the meeting a call opened: the page records the microphone, so a call starts
+nothing while the page shows Settings or a meeting you opened yourself. The page
+opens the call's meeting itself, and moves on to the next call's meeting the
+same way it does when you leave a meeting, asking first if you have unsent
+text. A call whose calendar entry has its Zoom or Slack join link records into
+that entry's meeting, if that meeting has not been started before; any other
+call gets a new meeting named **Zoom call** or **Slack huddle**.
+
+Muting does not end the meeting: while Zoom or Slack keeps playing the call's
+sound, the meeting stays on, for up to two hours with the microphone closed.
+Once the call is silent and off the microphone, the meeting ends five minutes
+later, and a call back in the same app within five minutes after that reopens
+it. Joining a call in the other app, or a calendar meeting that began while you
+were away from the call, ends the current meeting at once and starts the next;
+joining a calendar meeting more than two minutes after it began keeps recording
+into the current one.
+Two calls in the same app with no calendar entry between them, less than five
+minutes apart, record into one meeting. "Still playing" means no silence longer
+than 30 seconds: an app that goes fully silent for longer while you are muted
+ends the meeting five minutes later, and the call coming back within five
+minutes after that reopens it. A notification sound from the same app within
+30 seconds of a call ending counts as the call, so a call joined in that app
+within a minute or so of the last one may record into the last one's meeting. A meeting a call ended skips
+**End and review**: its action items stay in the meeting, unfiled, under **⋯ →
+Action items**. A meeting you started yourself is never ended by a call, and one
+you have moved to review is left to you.
 
 ## Settings & data
 
@@ -230,6 +265,7 @@ why, and every gap that still needs a Kiro Crew change.
 | `skills/meetings` | The skill that tells a general chat where a meeting's data lives |
 | `backend/hooks.py` | The hook entry points (`register_routes`, `on_startup`, `on_shutdown`) |
 | `backend/routes/` | The routes the gateway serves under `/api/apps/meetings`; changes are owner-gated |
+| `backend/call_detection.py`, `call_watcher.py` | Start with calls: which app is using the microphone (macOS Core Audio, through `ctypes`), and the loop that starts and ends a meeting with the call |
 | `backend/domain/`, `store.py` | The meeting session and its agent queues, the dictionary, translation, the on-disk layout |
 | `backend/providers/` | The task and calendar provider seams (a local task list, an iCalendar reader) |
 | `backend/_host.py` | The only module that touches the gateway |

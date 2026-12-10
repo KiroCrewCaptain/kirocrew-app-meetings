@@ -55,6 +55,8 @@ interface Props {
   onOpenSettings: () => void
   /** Open another meeting (the one a refused start names). */
   onOpenMeeting?: (eventId: string, title: string) => void
+  /** A meeting to move to through this view's own exit: one a call just started. */
+  followMeetingId?: string
   notify: (message: string, opts?: { type?: 'info' | 'success' | 'error' }) => void
 }
 
@@ -111,6 +113,7 @@ export default function MeetingView({
   onBack,
   onOpenSettings,
   onOpenMeeting,
+  followMeetingId,
   notify,
 }: Props) {
   const session = useMeetingSession({ eventId, fallbackTitle, config, notify })
@@ -198,6 +201,12 @@ export default function MeetingView({
     if (await unsavedMayBeDiscarded()) to()
   }
   const openMeeting = (id: string, title: string) => leave(() => onOpenMeeting?.(id, title))
+  // Once per meeting: a person who keeps their unsent text stays here, and the
+  // call's meeting is on the list to open later.
+  useEffect(() => {
+    if (followMeetingId && followMeetingId !== eventId) void openMeeting(followMeetingId, '')
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [followMeetingId])
   // Turning an agent off removes its panel, and an unsaved minutes edit lives in
   // that panel's own state, so it is asked about as the exits above are.
   const toggleAgent = async (agentId: string, enable: boolean) => {
