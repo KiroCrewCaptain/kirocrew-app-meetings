@@ -70,7 +70,8 @@ words wrap in a dialog body) is carried to the local `ui/src/host/ConfirmDialog.
 - `app.json` `name` (`meetings`), `version` (`0.1.0` at the port; a fix released
   here bumps the patch), `author` (`adunuthu`),
   `tags`, `permissions` (`/api/apps/meetings`, `/api/apps/meetings/*`,
-  `/api/ws/stt`, `network`, `storage`, `agentTurns`), `platform`, `agents`,
+  `/api/ws/stt`, `network`, `storage`, `agentTurns`; `0.1.7` adds
+  `/api/sandbox-doc` for the sketch frame), `platform`, `agents`,
   `defaultEnabled: false` and every display field (`displayName`, `description`,
   `highlights`, `useCases`, `configuration`). `tests/test_manifest_contract.py`
   compares them with the built-in's manifest (`tests/fixtures/builtin-app.json`),
