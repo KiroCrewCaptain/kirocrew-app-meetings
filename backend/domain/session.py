@@ -112,6 +112,11 @@ def shared_dictionary() -> DomainDictionary:
     return _dictionary
 
 
+def correct_line(text: str) -> str:
+    """*text* through the shared speech dictionary."""
+    return _dictionary.correct(text)
+
+
 def slot_key(agent_id: str, meeting_id: str) -> str:
     """Session key for one agent's stream in one meeting.
 
@@ -629,7 +634,7 @@ class MeetingSession:
         self.muted_agents.discard(agent_id)
         return queue
 
-    def _prepare_line(self, text: str) -> str:
+    def _prepare_line(self, text: str, *, already_corrected: bool = False) -> str:
         """Correct and clamp one inbound line; ``""`` when it is not worth a turn.
 
         The front half of :meth:`broadcast`, split out so the initialization hold
@@ -637,8 +642,14 @@ class MeetingSession:
         cap dishonest: recognizer filler occupied a slot until drain and only then
         was discarded, so a burst of ``"uh"`` could evict the genuine opening
         speech it was supposed to be counted against.
+
+        ``already_corrected`` skips the dictionary for a line the caller corrected
+        before it was stored: a second pass is not a no-op when terms overlap.
         """
-        text = _dictionary.correct(text.strip())[: k.MAX_TRANSCRIPT_CHARS]
+        text = text.strip()
+        if not already_corrected:
+            text = _dictionary.correct(text)
+        text = text[: k.MAX_TRANSCRIPT_CHARS]
         return "" if not text or is_noise(text) else text
 
     def _recipient_names(self) -> frozenset[str]:
@@ -647,12 +658,12 @@ class MeetingSession:
             queue.name for queue in self.agents.values() if queue.name not in self.muted_agents
         )
 
-    def broadcast(self, text: str) -> int:
+    def broadcast(self, text: str, *, already_corrected: bool = False) -> int:
         """Correct, filter, and enqueue *text* for every unmuted agent.
 
         Returns the number of queues that accepted the line (0 when filtered).
         """
-        prepared = self._prepare_line(text)
+        prepared = self._prepare_line(text, already_corrected=already_corrected)
         if not prepared:
             return 0
         # Translated from the DICTIONARY-CORRECTED text, and from inside the same
@@ -660,8 +671,9 @@ class MeetingSession:
         # mangles project nouns, and a mangled noun mistranslates into something
         # unrecognisable. The CHAT_PREFIX marker is agent context, not speech, so
         # translating it would spend prompt tokens on it and surface the literal
-        # marker in the panel's source column. It is stripped from the RAW line,
-        # before correction and the length cap, so a max-length typed message is
+        # marker in the panel's source column. It is stripped from the inbound line,
+        # before this method's own correction (skipped when the caller already
+        # corrected it) and the length cap, so a max-length typed message is
         # capped on its payload rather than losing its tail to the marker's
         # characters. Enqueueing never blocks or raises, and the count below
         # deliberately does not include it — `dispatched` means "agents reached".
@@ -674,7 +686,9 @@ class MeetingSession:
                 # is agent context. Speech that merely starts with a marker-like
                 # token (e.g. "[chat]room …") is kept verbatim.
                 if not rest or rest[:1].isspace():
-                    source = self._prepare_line(rest.lstrip())
+                    source = self._prepare_line(
+                        rest.lstrip(), already_corrected=already_corrected
+                    )
             self.translations.enqueue(source)
         accepted = 0
         for name in self._recipient_names():
@@ -682,7 +696,7 @@ class MeetingSession:
             accepted += 1
         return accepted
 
-    def buffer_during_init(self, text: str) -> bool:
+    def buffer_during_init(self, text: str, *, already_corrected: bool = False) -> bool:
         """Hold *text* until initialization finishes. False when it displaced a line.
 
         The agents cannot receive anything yet — they do not know which file they
@@ -705,7 +719,7 @@ class MeetingSession:
         Returns whether the hold is intact: a filtered line displaces nothing, so
         it reports True alongside a line that simply fit.
         """
-        prepared = self._prepare_line(text)
+        prepared = self._prepare_line(text, already_corrected=already_corrected)
         if not prepared:
             return True
         self.init_buffer.append((prepared, self._recipient_names()))

@@ -29,11 +29,12 @@ from .. import constants as k
 from .. import store
 from ..domain.session import (
     MeetingSession,
+    correct_line,
     end_meeting_meta,
 )
 from .. import _host
 from .._compat import LoopBoundLock
-from .._host import redact
+from .._host import WITHHELD, redact
 
 logger = logging.getLogger("kirocrew.app.meetings")
 
@@ -658,7 +659,10 @@ async def dispatch_line(
     Persist-before-fan-out is the data-integrity boundary: an accepted agent line
     cannot be absent from the transcript, whether it was spoken, typed, or
     imported. Redaction happens here, at the single entry point, so everything in
-    ``transcript.jsonl`` has been scrubbed exactly once. Returns
+    ``transcript.jsonl`` has been scrubbed exactly once. The speech dictionary also
+    runs here, once and after redaction, so the stored line, the response and the
+    agent line carry the same correction; the session is told not to correct it
+    again. Returns
     ``(segment, queues_accepted, line_as_dispatched)``; a full transcript raises
     413 rather than truncating an accepted row. ``require_session`` and
     ``hold_during_init`` are forwarded to :func:`dispatch_admission` — a
@@ -676,6 +680,8 @@ async def dispatch_line(
         request, meeting_id, require_session=require_session, hold_during_init=hold_during_init
     ) as admitted:
         transcript_text = redact(text)
+        if transcript_text != WITHHELD:
+            transcript_text = correct_line(transcript_text)
         # The append creates its parent directory when needed — which is why it must
         # stay inside the admission transaction (see `dispatch_admission`).
         segment = await asyncio.to_thread(
@@ -687,7 +693,7 @@ async def dispatch_line(
             )
         line = f"{k.CHAT_PREFIX} {transcript_text}" if chat else transcript_text
         if admitted.holding:
-            if not admitted.session.buffer_during_init(line):
+            if not admitted.session.buffer_during_init(line, already_corrected=True):
                 logger.warning(
                     "meetings: init hold for %r is full at %d line(s); "
                     "dropped the oldest and will mark the gap on drain",
@@ -696,7 +702,7 @@ async def dispatch_line(
                 )
             accepted = 0
         else:
-            accepted = admitted.session.broadcast(line)
+            accepted = admitted.session.broadcast(line, already_corrected=True)
     return segment, accepted, line
 
 
