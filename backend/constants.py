@@ -72,6 +72,44 @@ CALENDAR_PRECREATE_LEAD_MAX_MINUTES = 24 * 60
 #: calendar fetch is not part of the startup path.
 CALENDAR_POLL_STARTUP_DELAY_SECS = 20
 
+# Starting a meeting with a call (call_watcher.py).
+#: How often the microphone is checked for a Zoom call or a Slack huddle.
+AUTO_START_TICK_SECS = 2
+#: How often the setting is re-read while it is off, when nothing else is read.
+AUTO_START_OFF_RECHECK_SECS = 10
+#: Readings in a row that must see the call before a meeting starts, so a short
+#: microphone test does not start one.
+AUTO_START_CONFIRM_TICKS = 2
+#: How long the call must stay gone, microphone and sound, before the meeting
+#: it started is ended. Long on purpose: a mute must not split one call into
+#: several meetings. A call of the other app, or a join into a different
+#: calendar meeting, ends it at once instead.
+AUTO_START_END_GRACE_SECS = 300
+#: A call that comes back after at least this long without the microphone is
+#: checked against the calendar again: a join into the next scheduled meeting.
+AUTO_START_SWITCH_GAP_SECS = 30
+#: How far before the silence a calendar meeting may have begun and still be
+#: the one a returning call joined (a join a little before its start time).
+AUTO_START_SWITCH_SLACK_SECS = 120
+#: How long a meeting stays on for its app playing sound while the microphone
+#: is closed: a mute, or listening only. A cap, because playing sound alone
+#: is also a notification or a video outside any call.
+AUTO_START_MAX_MUTED_SECS = 2 * 60 * 60
+#: A break in the call app's sound longer than this ends "the call is still on".
+#: Wide enough for an app that pauses its sound while nobody speaks, short enough
+#: that a notification sound after the call is not taken for the call.
+AUTO_START_SOUND_BREAK_SECS = 30
+#: How recently the Meetings page must have checked in for a call to start a
+#: meeting. The page holds the microphone, so with no page open a started
+#: meeting would record nothing.
+AUTO_START_CLIENT_TTL_SECS = 10
+#: A call of the same app that comes back this soon after its meeting was ended
+#: reopens that meeting instead of starting another.
+AUTO_START_REJOIN_SECS = 300
+#: A calendar entry starting this soon, or already under way, is the meeting a
+#: call belongs to when the entry carries that app's join link.
+AUTO_START_CALENDAR_LEAD_MINUTES = 10
+
 # Per-agent batching dispatcher.
 BATCH_INTERVAL_SECS = 30.0
 MAX_DISPATCH_FAILURES = 3

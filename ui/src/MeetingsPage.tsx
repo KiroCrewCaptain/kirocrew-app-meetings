@@ -6,7 +6,7 @@
 // URL because a builtin app resolves from a single top-level path segment (see
 // `apps/builtinRegistry.ts`), so a nested path would never route back here.
 
-import { useMemo, useRef, useState, type MouseEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   CalendarClock,
@@ -42,7 +42,13 @@ import SettingsView from './SettingsView'
 
 type Route =
   | { view: 'list' }
-  | { view: 'meeting'; eventId: string; title?: string }
+  | {
+      view: 'meeting'
+      eventId: string
+      title?: string
+      /** Opened for a call (Settings → Start with calls), not by the person. */
+      forCall?: boolean
+    }
   | { view: 'settings' }
 
 /** A row in the unified list: either an upcoming calendar event or a meeting
@@ -136,6 +142,9 @@ function useNotifier(): (message: string, opts?: { type?: 'info' | 'success' | '
 
 /** How often the list re-reads the calendar cache and the meetings on disk. */
 const LIST_REFRESH_MS = 60_000
+/** How often the list checks in with the call watcher while Start with calls is on. */
+const AUTO_START_CHECK_IN_MS = 2_000
+const AUTO_START_HEARTBEAT_KEY = ['meetings', 'autoStart', 'heartbeat'] as const
 
 export default function MeetingsPage() {
   const notify = useNotifier()
@@ -197,6 +206,54 @@ export default function MeetingsPage() {
 
   const liveRow = rows.find(row => row.status === 'active' || row.status === 'reviewing')
 
+  // Starting a meeting with a call (Settings → Start with calls). The server
+  // starts a meeting when a Zoom call or a Slack huddle starts, but only while a
+  // page has checked in, because the meeting view is what opens the microphone.
+  // So the page checks in, in a hidden tab too, while it shows the list or a
+  // meeting it opened for a call, and opens each meeting the server starts.
+  // From the list it opens it directly. From a call's meeting it goes through
+  // that view's own exit, which saves the note and asks before unsent text is
+  // dropped. Settings and a meeting the person opened do not check in.
+  const onCallMeeting = route.view === 'meeting' && route.forCall === true
+  const autoStartOn =
+    (route.view === 'list' || onCallMeeting) && configQuery.data?.config.auto_start_calls === true
+  const autoStartQuery = useQuery({
+    queryKey: AUTO_START_HEARTBEAT_KEY,
+    queryFn: meetingsApi.autoStartHeartbeat,
+    enabled: autoStartOn,
+    refetchInterval: AUTO_START_CHECK_IN_MS,
+    refetchIntervalInBackground: true,
+    retry: false,
+    gcTime: 0,
+  })
+  // This page stays mounted across its views, so a reading from before the
+  // person left would otherwise open a meeting that has since ended.
+  useEffect(() => {
+    if (!autoStartOn) queryClient.removeQueries({ queryKey: AUTO_START_HEARTBEAT_KEY })
+  }, [autoStartOn, queryClient])
+  const autoMeetingId = autoStartOn ? autoStartQuery.data?.meeting_id ?? '' : ''
+  // The meeting opened for the call now running, so Back from it stays on the list.
+  const openedAutoMeetingRef = useRef('')
+  // A meeting the server started while a call's meeting view is showing.
+  const [followMeetingId, setFollowMeetingId] = useState('')
+  const shownMeetingId = route.view === 'meeting' ? route.eventId : ''
+  useEffect(() => {
+    if (!autoStartOn || !autoStartQuery.data) return
+    if (!autoMeetingId) {
+      openedAutoMeetingRef.current = ''
+      return
+    }
+    if (autoMeetingId === openedAutoMeetingRef.current) return
+    openedAutoMeetingRef.current = autoMeetingId
+    // Re-read it even when it is showing: a call that came back reopens an
+    // ended meeting, and an ended meeting's view has stopped polling.
+    void queryClient.invalidateQueries({ queryKey: ['meetings', autoMeetingId] })
+    void queryClient.invalidateQueries({ queryKey: ['meetings', 'list'] })
+    if (shownMeetingId === autoMeetingId) return
+    if (shownMeetingId) setFollowMeetingId(autoMeetingId)
+    else setRoute({ view: 'meeting', eventId: autoMeetingId, forCall: true })
+  }, [autoStartOn, autoStartQuery.data, autoMeetingId, shownMeetingId, queryClient])
+
   if (route.view === 'meeting') {
     return (
       <MeetingView
@@ -207,6 +264,7 @@ export default function MeetingsPage() {
         fallbackTitle={route.title}
         config={configQuery.data?.config}
         onBack={() => {
+          setFollowMeetingId('')
           setRoute({ view: 'list' })
           void queryClient.invalidateQueries({ queryKey: ['meetings', 'list'] })
         }}
@@ -215,8 +273,10 @@ export default function MeetingsPage() {
           // The shared client never refetches on mount, so a cached copy of this
           // meeting (say, still idle) would hide the review it now has.
           void queryClient.invalidateQueries({ queryKey: ['meetings', safeMeetingId(eventId)] })
-          setRoute({ view: 'meeting', eventId, title })
+          setFollowMeetingId('')
+          setRoute({ view: 'meeting', eventId, title, forCall: eventId === followMeetingId })
         }}
+        followMeetingId={followMeetingId}
         notify={notify}
       />
     )

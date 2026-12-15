@@ -79,6 +79,20 @@ export interface MeetingsConfig {
   poll_interval_idle: number
   /** Target language for live transcript translation; `''` means off (the default). */
   translation_language: string
+  /** Start recording when a Zoom call or a Slack huddle starts; off by default. */
+  auto_start_calls?: boolean
+}
+
+/** What the server's call watcher last read (`GET /auto-start`). */
+export interface AutoStartStatus {
+  /** Whether calls can be detected on the computer the gateway runs on. */
+  supported: boolean
+  /** Why not, when unsupported: `off`, `unsupported_os`, `no_process_list`. */
+  reason: string
+  /** The app in a call now: `zoom`, `slack`, or `''`. */
+  call: string
+  /** The meeting the watcher started for the call, while it is running. */
+  meeting_id: string
 }
 
 /** The user's own note for a meeting. `updated_at` is `''` before the first save. */
@@ -427,6 +441,11 @@ export const meetingsApi = {
     request<{ events: CalendarEvent[]; provider: string; configured: boolean }>('/calendar'),
   syncCalendar: () =>
     post<{ ok: boolean; count: number; events: CalendarEvent[] }>('/calendar/sync'),
+
+  // starting a meeting with a call
+  autoStart: () => request<AutoStartStatus>('/auto-start'),
+  /** The same reading, and tells the server a Meetings page is open to record. */
+  autoStartHeartbeat: () => post<AutoStartStatus>('/auto-start/heartbeat'),
 
   // agents
   agents: () => request<{ agents: AgentDef[]; task_extractor_id: string }>('/agents'),
