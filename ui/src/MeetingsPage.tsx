@@ -21,6 +21,7 @@ import {
 
 import { i18nT } from './host/t'
 import ErrorNotice from './host/ErrorNotice'
+import { useConfirm } from './host/ConfirmDialog'
 import { fmtDateFields } from './host/format'
 import Clickable from './host/Clickable'
 import {
@@ -147,6 +148,8 @@ const AUTO_START_CHECK_IN_MS = 2_000
 const AUTO_START_HEARTBEAT_KEY = ['meetings', 'autoStart', 'heartbeat'] as const
 
 export default function MeetingsPage() {
+  const { confirm, confirmDialog } = useConfirm()
+  const deleting = useRef(false)
   const notify = useNotifier()
   const queryClient = useQueryClient()
   const [route, setRoute] = useState<Route>({ view: 'list' })
@@ -256,34 +259,42 @@ export default function MeetingsPage() {
 
   if (route.view === 'meeting') {
     return (
-      <MeetingView
-        // Keyed by meeting, so opening the meeting a refused start names
-        // mounts a fresh view instead of reusing this one's session state.
-        key={route.eventId}
-        eventId={route.eventId}
-        fallbackTitle={route.title}
-        config={configQuery.data?.config}
-        onBack={() => {
-          setFollowMeetingId('')
-          setRoute({ view: 'list' })
-          void queryClient.invalidateQueries({ queryKey: ['meetings', 'list'] })
-        }}
-        onOpenSettings={() => setRoute({ view: 'settings' })}
-        onOpenMeeting={(eventId, title) => {
-          // The shared client never refetches on mount, so a cached copy of this
-          // meeting (say, still idle) would hide the review it now has.
-          void queryClient.invalidateQueries({ queryKey: ['meetings', safeMeetingId(eventId)] })
-          setFollowMeetingId('')
-          setRoute({ view: 'meeting', eventId, title, forCall: eventId === followMeetingId })
-        }}
-        followMeetingId={followMeetingId}
-        notify={notify}
-      />
+      <>
+        {confirmDialog}
+        <MeetingView
+          // Keyed by meeting, so opening the meeting a refused start names
+          // mounts a fresh view instead of reusing this one's session state.
+          key={route.eventId}
+          eventId={route.eventId}
+          fallbackTitle={route.title}
+          config={configQuery.data?.config}
+          onBack={() => {
+            setFollowMeetingId('')
+            setRoute({ view: 'list' })
+            void queryClient.invalidateQueries({ queryKey: ['meetings', 'list'] })
+          }}
+          onOpenSettings={() => setRoute({ view: 'settings' })}
+          onOpenMeeting={(eventId, title) => {
+            // The shared client never refetches on mount, so a cached copy of this
+            // meeting (say, still idle) would hide the review it now has.
+            void queryClient.invalidateQueries({ queryKey: ['meetings', safeMeetingId(eventId)] })
+            setFollowMeetingId('')
+            setRoute({ view: 'meeting', eventId, title, forCall: eventId === followMeetingId })
+          }}
+          followMeetingId={followMeetingId}
+          notify={notify}
+        />
+      </>
     )
   }
 
   if (route.view === 'settings') {
-    return <SettingsView onBack={() => setRoute({ view: 'list' })} notify={notify} />
+    return (
+      <>
+        {confirmDialog}
+        <SettingsView onBack={() => setRoute({ view: 'list' })} notify={notify} />
+      </>
+    )
   }
 
   const startAdHoc = () => {
@@ -293,15 +304,25 @@ export default function MeetingsPage() {
     setRoute({ view: 'meeting', eventId, title: i18nT('apps.meetings.list.adHocTitle') })
   }
 
-  const requestDelete = (event: MouseEvent<HTMLButtonElement>, row: Row) => {
+  const requestDelete = async (event: MouseEvent<HTMLButtonElement>, row: Row) => {
     event.stopPropagation()
-    if (window.confirm(i18nT('apps.meetings.list.deleteConfirm', { title: row.title }))) {
-      deleteMeeting.mutate({ eventId: row.eventId, title: row.title })
-    }
+    if (deleting.current) return
+    const { eventId, title } = row
+    deleting.current = true
+    try {
+      if (await confirm({
+        title: i18nT('apps.meetings.list.deleteMeetingButton'),
+        body: i18nT('apps.meetings.list.deleteConfirm', { title }),
+        confirmLabel: i18nT('apps.meetings.list.deleteMeetingButton'),
+      }) !== true) return
+      await deleteMeeting.mutateAsync({ eventId, title })
+    } catch { /* The meeting row renders the mutation error. */ }
+    finally { deleting.current = false }
   }
 
   return (
     <>
+      {confirmDialog}
       <PageHeader
         title={i18nT('apps.meetings.list.title')}
         subtitle={i18nT('apps.meetings.list.subtitle')}
