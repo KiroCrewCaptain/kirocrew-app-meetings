@@ -4,6 +4,7 @@
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import { render, screen, fireEvent, cleanup, waitFor, act } from '@testing-library/react'
 
+import { MeetingsApiError } from '../src/api'
 import MeetingTitle from '../src/components/MeetingTitle'
 
 afterEach(cleanup)
@@ -65,6 +66,25 @@ describe('MeetingTitle', () => {
     fireEvent.keyDown(input, { key: 'Enter' })
     expect(await screen.findByText('Could not rename the meeting.')).toBeInTheDocument()
     expect((screen.getByRole('textbox') as HTMLInputElement).value).toBe('Retro')
+  })
+
+  it('names the limit when the server refuses a too-long title', async () => {
+    const tooLong = new MeetingsApiError('title must be at most 300 characters', 400, 'title_too_long', { max_length: 300 })
+    const { input } = openEditor(vi.fn().mockRejectedValue(tooLong))
+    fireEvent.change(input, { target: { value: 'x'.repeat(301) } })
+    fireEvent.keyDown(input, { key: 'Enter' })
+    expect(await screen.findByText(
+      'The title is too long: use at most 300 characters. Shorten it and press Enter to save.',
+    )).toBeInTheDocument()
+    expect((screen.getByRole('textbox') as HTMLInputElement).value).toBe('x'.repeat(301))
+  })
+
+  it('shows the server reason for any other refusal', async () => {
+    const gone = new MeetingsApiError('meeting not found', 404, 'meeting_not_found')
+    const { input } = openEditor(vi.fn().mockRejectedValue(gone))
+    fireEvent.change(input, { target: { value: 'Retro' } })
+    fireEvent.keyDown(input, { key: 'Enter' })
+    expect(await screen.findByText('Could not rename the meeting: meeting not found')).toBeInTheDocument()
   })
 
   it('shows the fallback when the meeting has no title', () => {

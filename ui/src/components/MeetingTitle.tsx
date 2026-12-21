@@ -4,10 +4,25 @@
 import { useRef, useState } from 'react'
 import { Pen } from 'lucide-react'
 
+import { MeetingsApiError } from '../api'
 import { i18nT } from '../host/t'
 import ErrorNotice from '../host/ErrorNotice'
 import { Input } from '../host/ui'
 import { useImeGuard } from '../host/useImeGuard'
+
+/** Why the rename failed, in words the user can act on. */
+export function renameErrorMessage(error: unknown): string {
+  if (error instanceof MeetingsApiError) {
+    if (error.code === 'title_too_long' && error.maxLength > 0) {
+      return i18nT('apps.meetings.session.renameTooLong', { limit: error.maxLength })
+    }
+    // A server reason is English prose, but it is still the true cause.
+    if (error.status > 0 && error.message) {
+      return i18nT('apps.meetings.session.renameFailedReason', { reason: error.message })
+    }
+  }
+  return i18nT('apps.meetings.session.renameFailed')
+}
 
 export default function MeetingTitle({ title, onRename }: {
   title: string
@@ -43,7 +58,7 @@ export default function MeetingTitle({ title, onRename }: {
           return null
         })
       },
-      () => setError(i18nT('apps.meetings.session.renameFailed')),
+      err => setError(renameErrorMessage(err)),
     ).finally(() => { busy.current = false })
   }
 

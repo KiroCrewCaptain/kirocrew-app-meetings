@@ -198,6 +198,8 @@
         "openBlockingReview": "確認画面を開く",
         "openVoiceSettings": "音声設定を開く",
         "renameFailed": "ミーティングの名前を変更できませんでした。",
+        "renameFailedReason": "ミーティングの名前を変更できませんでした: {{reason}}",
+        "renameTooLong": "タイトルが長すぎます。{{limit}} 文字以内にしてください。短くしてから Enter キーを押して保存してください。",
         "startFailed": "ミーティングを開始できませんでした。",
         "started": "ミーティング開始。",
         "statusFailed": "ミーティングステータスを変更できませんでした。",

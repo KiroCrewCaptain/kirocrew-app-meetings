@@ -206,6 +206,8 @@
         "openBlockingReview": "Ouvrir la revue",
         "openVoiceSettings": "Ouvrir les paramètres vocaux",
         "renameFailed": "Impossible de renommer la réunion.",
+        "renameFailedReason": "Impossible de renommer la réunion : {{reason}}",
+        "renameTooLong": "Le titre est trop long : utilisez au plus {{limit}} caractères. Raccourcissez-le et appuyez sur Entrée pour enregistrer.",
         "startFailed": "Impossible de démarrer la réunion.",
         "started": "Réunion démarrée.",
         "statusFailed": "Impossible de changer l’état de la réunion.",

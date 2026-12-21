@@ -206,6 +206,8 @@
         "openBlockingReview": "Abrir la revisión",
         "openVoiceSettings": "Abrir ajustes de voz",
         "renameFailed": "No se pudo cambiar el nombre de la reunión.",
+        "renameFailedReason": "No se pudo cambiar el nombre de la reunión: {{reason}}",
+        "renameTooLong": "El título es demasiado largo: usa como máximo {{limit}} caracteres. Acórtalo y pulsa Intro para guardar.",
         "startFailed": "No se pudo iniciar la reunión.",
         "started": "Reunión iniciada.",
         "statusFailed": "No se pudo cambiar el estado de la reunión.",

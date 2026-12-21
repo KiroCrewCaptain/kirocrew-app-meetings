@@ -291,6 +291,8 @@ type BlockingMeetingContext = {
   blocking_meeting_id?: string
   blocking_meeting_title?: string
   blocking_meeting_status?: string
+  /** The limit a 400 `title_too_long` refusal names. */
+  max_length?: number
 }
 
 /** An error carrying the backend's status so callers can branch on 409/410/502. */
@@ -303,6 +305,8 @@ export class MeetingsApiError extends Error {
   readonly blockingMeetingTitle: string
   /** Status of the meeting blocking a 409 start ('active', 'reviewing', …), when supplied. */
   readonly blockingMeetingStatus: string
+  /** The limit a `title_too_long` refusal names; 0 when the server sent none. */
+  readonly maxLength: number
 
   constructor(
     message: string,
@@ -317,6 +321,7 @@ export class MeetingsApiError extends Error {
     this.blockingMeetingId = context.blocking_meeting_id ?? ''
     this.blockingMeetingTitle = context.blocking_meeting_title ?? ''
     this.blockingMeetingStatus = context.blocking_meeting_status ?? ''
+    this.maxLength = context.max_length ?? 0
   }
 }
 
@@ -387,6 +392,7 @@ function errorFrom(status: number, bodyText: string, statusText = ''): MeetingsA
       context.blocking_meeting_title = typeof body.blocking_meeting_title === 'string' ? body.blocking_meeting_title : ''
       context.blocking_meeting_status = typeof body.blocking_meeting_status === 'string' ? body.blocking_meeting_status : ''
     }
+    if (Number.isInteger(body?.max_length) && body.max_length > 0) context.max_length = body.max_length
   } catch {
     /* non-JSON body */
   }

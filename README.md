@@ -128,7 +128,7 @@ the agents get ready; what is said in that time is kept and passed on.
 
 1. **Open a meeting.** Choose **New meeting**, or pick a meeting in **All
    meetings** (from your calendar, or one you worked on before). The pencil next to
-   the title renames it.
+   the title renames it; a title can be up to 300 characters.
 2. **Start.** Press **Start**. The status changes to **Live** and the transcript
    begins. Only one meeting can be live at a time.
 3. **Pick the agents.** The pills under the title turn the **Note Taker** and the

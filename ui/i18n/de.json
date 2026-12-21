@@ -202,6 +202,8 @@
         "openBlockingReview": "Prüfung öffnen",
         "openVoiceSettings": "Spracheinstellungen öffnen",
         "renameFailed": "Die Besprechung konnte nicht umbenannt werden.",
+        "renameFailedReason": "Die Besprechung konnte nicht umbenannt werden: {{reason}}",
+        "renameTooLong": "Der Titel ist zu lang: Verwenden Sie höchstens {{limit}} Zeichen. Kürzen Sie ihn und drücken Sie zum Speichern die Eingabetaste.",
         "startFailed": "Die Besprechung konnte nicht gestartet werden.",
         "started": "Besprechung gestartet.",
         "statusFailed": "Der Status der Besprechung konnte nicht geändert werden.",

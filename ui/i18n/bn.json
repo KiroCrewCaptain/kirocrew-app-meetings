@@ -202,6 +202,8 @@
         "openBlockingReview": "পর্যালোচনা খোলো",
         "openVoiceSettings": "ভয়েস সেটিংস খোলো",
         "renameFailed": "মিটিংয়ের নাম বদলানো গেল না।",
+        "renameFailedReason": "মিটিংয়ের নাম বদলানো গেল না: {{reason}}",
+        "renameTooLong": "শিরোনামটি খুব লম্বা: সর্বোচ্চ {{limit}}টি অক্ষর ব্যবহার করুন। ছোট করে সেভ করতে Enter চাপুন।",
         "startFailed": "মিটিং শুরু করা গেল না।",
         "started": "মিটিং শুরু হয়েছে।",
         "statusFailed": "মিটিংয়ের অবস্থা বদলানো গেল না।",

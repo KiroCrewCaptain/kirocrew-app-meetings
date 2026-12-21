@@ -206,6 +206,8 @@
         "openBlockingReview": "Abrir a revisão",
         "openVoiceSettings": "Abrir configurações de voz",
         "renameFailed": "Não foi possível renomear a reunião.",
+        "renameFailedReason": "Não foi possível renomear a reunião: {{reason}}",
+        "renameTooLong": "O título é muito longo: use no máximo {{limit}} caracteres. Encurte-o e pressione Enter para salvar.",
         "startFailed": "Não foi possível iniciar a reunião.",
         "started": "Reunião iniciada.",
         "statusFailed": "Não foi possível alterar o estado da reunião.",

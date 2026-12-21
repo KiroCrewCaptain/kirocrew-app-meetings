@@ -57,6 +57,20 @@ describe('transport', () => {
     expect(err.blockingMeetingTitle).toBe('')
   })
 
+  it('carries the limit a title_too_long refusal names, and only a positive integer', async () => {
+    fetchMock.mockResolvedValueOnce(
+      reply(400, JSON.stringify({ error: 'too long', code: 'title_too_long', max_length: 300 })),
+    )
+    const err = (await meetingsApi.renameMeeting('m1', 'x').catch((e: unknown) => e)) as MeetingsApiError
+    expect(err.code).toBe('title_too_long')
+    expect(err.maxLength).toBe(300)
+    fetchMock.mockResolvedValueOnce(
+      reply(400, JSON.stringify({ error: 'too long', code: 'title_too_long', max_length: '300' })),
+    )
+    const bad = (await meetingsApi.renameMeeting('m1', 'x').catch((e: unknown) => e)) as MeetingsApiError
+    expect(bad.maxLength).toBe(0)
+  })
+
   it('carries the blocking meeting from a 409 start refusal', async () => {
     fetchMock.mockResolvedValueOnce(
       reply(
