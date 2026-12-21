@@ -293,6 +293,19 @@ class TestRenameRoute:
                 f"{BASE}/meetings/standup", json={"title": "x" * (k.MAX_TITLE_LEN + 1)}
             )
             assert resp.status == 400
+            body = await resp.json()
+            assert body["code"] == "title_too_long"
+            assert body["max_length"] == k.MAX_TITLE_LEN
+            got = await (await client.get(f"{BASE}/meetings/standup")).json()
+            assert got["meta"]["title"] == "x" * k.MAX_TITLE_LEN
+
+    @pytest.mark.asyncio
+    async def test_title_limit_counts_the_trimmed_title(self, app):
+        async with client_for(app) as client:
+            await client.post(f"{BASE}/meetings/standup/init", json={"title": "Standup"})
+            padded = "  " + "x" * k.MAX_TITLE_LEN + "  "
+            resp = await client.patch(f"{BASE}/meetings/standup", json={"title": padded})
+            assert resp.status == 200
 
     @pytest.mark.asyncio
     async def test_unknown_meeting_is_404_and_creates_nothing(self, app, root: Path):

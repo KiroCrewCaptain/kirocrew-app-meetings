@@ -202,6 +202,8 @@
         "openBlockingReview": "Open its review",
         "openVoiceSettings": "Open Voice settings",
         "renameFailed": "Could not rename the meeting.",
+        "renameFailedReason": "Could not rename the meeting: {{reason}}",
+        "renameTooLong": "The title is too long: use at most {{limit}} characters. Shorten it and press Enter to save.",
         "startFailed": "Could not start the meeting.",
         "started": "Meeting started.",
         "statusFailed": "Could not change the meeting status.",

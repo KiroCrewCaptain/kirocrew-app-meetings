@@ -193,6 +193,17 @@ async def handle_patch_meeting(request: web.Request) -> web.Response:
     """Rename a meeting. The title is trimmed and must not be empty."""
     meeting_id = _meeting_id(request)
     body = await json_body(request)
+    raw_title = body.get("title")
+    if isinstance(raw_title, str) and len(raw_title.strip()) > k.MAX_TITLE_LEN:
+        # The header names the limit in the user's language, so it needs the number.
+        return web.json_response(
+            {
+                "error": f"title must be at most {k.MAX_TITLE_LEN} characters",
+                "code": "title_too_long",
+                "max_length": k.MAX_TITLE_LEN,
+            },
+            status=400,
+        )
     title = field_str(body, "title", required=True, max_len=k.MAX_TITLE_LEN)
     meta = await asyncio.to_thread(_rename_meeting, meeting_id, title, data_root(request))
     if meta is None:

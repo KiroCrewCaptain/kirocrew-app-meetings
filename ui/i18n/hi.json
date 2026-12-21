@@ -202,6 +202,8 @@
         "openBlockingReview": "समीक्षा खोलो",
         "openVoiceSettings": "वॉइस सेटिंग्स खोलो",
         "renameFailed": "मीटिंग का नाम नहीं बदला जा सका।",
+        "renameFailedReason": "मीटिंग का नाम नहीं बदला जा सका: {{reason}}",
+        "renameTooLong": "शीर्षक बहुत लंबा है: अधिकतम {{limit}} अक्षर इस्तेमाल करें। इसे छोटा करें और सहेजने के लिए Enter दबाएँ।",
         "startFailed": "मीटिंग शुरू नहीं हो सकी।",
         "started": "मीटिंग शुरू हुई।",
         "statusFailed": "मीटिंग की स्थिति बदली नहीं जा सकी।",

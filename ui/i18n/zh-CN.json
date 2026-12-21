@@ -198,6 +198,8 @@
         "openBlockingReview": "打开复核",
         "openVoiceSettings": "打开语音设置",
         "renameFailed": "无法重命名会议。",
+        "renameFailedReason": "无法重命名会议：{{reason}}",
+        "renameTooLong": "标题太长：最多使用 {{limit}} 个字符。请缩短后按 Enter 保存。",
         "startFailed": "无法开始会议。",
         "started": "会议已开始。",
         "statusFailed": "无法更改会议状态。",
