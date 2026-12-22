@@ -16349,6 +16349,7 @@ function useMeetingTranscription({ meetingId, onCaption, onFinal, onPartial, onC
 		connecting,
 		halted,
 		isStarting: useCallback(() => startingRef.current, []),
+		isFailing: useCallback(() => failedOpensRef.current > 0 || lastFailureRef.current !== null, []),
 		start,
 		stop,
 		flush,
@@ -17056,7 +17057,7 @@ function useMeetingSession({ eventId, fallbackTitle, config, notify }) {
 		});
 		const t = transcriptionRef.current;
 		if (mayOpen && !t.active && !t.connecting && !t.halted) t.start();
-		if (!mayOpen && (t.active || t.connecting || t.halted || t.isStarting())) t.stop();
+		if (!mayOpen && (t.active || t.connecting || t.halted || t.isStarting() || t.isFailing())) t.stop();
 	}, [
 		status,
 		ingressReady,
