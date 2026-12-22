@@ -35,6 +35,7 @@ vi.mock('../src/hooks/useMeetingTranscription', () => ({
     connecting: false,
     halted: false,
     isStarting: () => false,
+    isFailing: () => false,
     start: () => Promise.resolve(),
     stop: () => undefined,
     flush: () => Promise.resolve(),
