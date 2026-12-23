@@ -274,6 +274,7 @@ why, and every gap that still needs a Kiro Crew change.
 | `ui/i18n/` | The page's strings in every language the dashboard ships |
 | `ui/dist/index.mjs` | The built page, **committed**: an install is a plain clone with no build step |
 | `ui/pcm-worklet.js` | The microphone capture worklet, served beside the bundle |
+| `ui/sketch-bootstrap.js` | The script that draws a sketch's diagrams, loaded by the sketch frame and inlined by its export |
 | `ui/tests/` | UI tests (vitest + happy-dom), with light stand-ins for the host SDK |
 | `assets/` | Store icon, hero art and screenshot (raster, as the catalog requires) |
 | `tests/` | Backend and manifest tests, runnable offline with pytest |

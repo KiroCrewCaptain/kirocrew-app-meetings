@@ -34,48 +34,32 @@
 import { createHash } from 'node:crypto'
 import { describe, it, expect } from 'vitest'
 
-import { buildSketchSrcdoc } from '../src/lib/sketchSrcdoc'
+import { buildSketchSrcdoc, sketchBootstrapUrlFor, SKETCH_BOOTSTRAP_URL } from '../src/lib/sketchSrcdoc'
 import { MERMAID_RUNTIME_PATH } from '../src/host/vendorPaths'
+import { readSource } from './readSource'
 
 const ORIGIN = 'http://localhost:5476'
 
-/** Unique first statement of `MERMAID_BOOTSTRAP_BODY` — the anchor used to locate
- * our own script without depending on where the model's scripts landed. */
-const BOOTSTRAP_MARKER = 'var m = window.mermaid;'
+/** The one copy of our bootstrap: the frame loads it by URL, the export inlines it. */
+const BOOTSTRAP = readSource('sketch-bootstrap.js')
 
-/** The document's `<body>`, minus our own trailing Mermaid bootstrap `<script>`.
+/** The document's whole `<body>`, which holds the model's markup and nothing of ours.
  *
  * Every "did the model's X survive?" assertion runs against THIS, not the whole
- * srcdoc, for one specific reason: the bootstrap is a long literal that mentions
- * `document.createElement`, `script`, `querySelectorAll` and `.mermaid`, so a
- * naive `not.toContain('<script>')` on the full document could never pass and a
- * naive `toContain` could pass for the wrong reason. Slicing to the model's own
- * region makes each assertion mean what it says.
- *
- * The bootstrap is located by its OWN marker text, then by walking back to the
- * `<script` that opens it — deliberately NOT by taking "the first `<script` after
- * `<body>`". That shortcut looks equivalent and is not: with the vulnerable
- * behavior restored, the model's script is the first one, so the slice would end
- * BEFORE the payload and the assertions would vacuously pass. Three of these
- * tests did exactly that until this helper was anchored properly. Keep it
- * anchored. */
+ * srcdoc: the head carries our own two `<script src>`, so a naive
+ * `not.toContain('<script')` on the full document could never pass. */
 function modelBody(html: string): string {
   const out = buildSketchSrcdoc(html, ORIGIN)
   const bodyAt = out.indexOf('<body>')
   expect(bodyAt, 'no <body> in the built srcdoc').toBeGreaterThanOrEqual(0)
-  const markerAt = out.indexOf(BOOTSTRAP_MARKER, bodyAt)
-  expect(markerAt, 'our Mermaid bootstrap is missing from <body>').toBeGreaterThan(bodyAt)
-  // Scan BACKWARD from the marker for the '<' that opens our bootstrap element,
-  // rather than searching for the tag name. Two reasons, and the second is why the
-  // obvious spelling is avoided: this is a reverse search through an
-  // already-serialized string (never a construction), and Semgrep's
-  // `unknown-value-with-script-tag` rule flags any non-constant argument sitting
-  // beside a tag-name literal — it cannot tell a search from a build, and the gate
-  // is blocking. The nearest preceding '<' IS our opening tag: the marker lives in
-  // the bootstrap's own body, so nothing else can intervene.
-  const bootstrapAt = out.lastIndexOf('<', markerAt)
-  expect(bootstrapAt, 'no opening tag for our bootstrap').toBeGreaterThan(bodyAt)
-  return out.slice(bodyAt + '<body>'.length, bootstrapAt)
+  return out.slice(bodyAt + '<body>'.length, out.lastIndexOf('</body>'))
+}
+
+/** Run our bootstrap against *doc*, with *mermaid* as the frame's `window.mermaid`. */
+function runBootstrap(doc: Document, mermaid?: unknown): void {
+  new Function('window', 'document', BOOTSTRAP)({ mermaid }, doc)
+  // It waits for this event in a document that is still loading, as the frame's is.
+  if (doc.readyState === 'loading') doc.dispatchEvent(new Event('DOMContentLoaded'))
 }
 
 /** The CSP `content="…"` value, read back out of the built document. */
@@ -115,7 +99,8 @@ describe('buildSketchSrcdoc — egress is impossible', () => {
     // A single stray `https:` or `*` in ANY fetch directive reopens the finding —
     // script-src, style-src and font-src are egress channels just like img-src.
     const csp = cspOf(buildSketchSrcdoc('<p>x</p>', 'https://dash.example'))
-    // The only permitted https token is the pinned same-origin Mermaid FILE.
+    // The only permitted https token is the pinned same-origin Mermaid FILE. (Our
+    // bootstrap's URL is the bundle's own, a file: URL in this suite.)
     const tokens = csp.replace(/https:\/\/dash\.example\/vendor\/mermaid\.min\.js/g, '')
     expect(tokens).not.toContain('https:')
     expect(tokens).not.toContain('*')
@@ -161,7 +146,10 @@ describe('buildSketchSrcdoc — injection order', () => {
     const out = buildSketchSrcdoc('<p>x</p>', ORIGIN)
     const cspAt = out.indexOf('Content-Security-Policy')
     expect(out.indexOf(MERMAID_RUNTIME_PATH)).toBeGreaterThan(cspAt)
-    expect(out.indexOf('suppressErrorRendering')).toBeGreaterThan(cspAt)
+    // Mermaid first: the bootstrap reads `window.mermaid` as it runs.
+    expect(out.indexOf('<script src=')).toBeGreaterThan(cspAt)
+    expect(out.indexOf(`<script src="${SKETCH_BOOTSTRAP_URL}"`))
+      .toBeGreaterThan(out.indexOf(`<script src="${ORIGIN}${MERMAID_RUNTIME_PATH}"`))
   })
 
   it('makes the CSP meta the first element in <head>', () => {
@@ -192,49 +180,97 @@ describe('buildSketchSrcdoc — Mermaid is same-origin and offline', () => {
     )
   })
 
-  it('pins script-src to that exact file, not to the bare origin', () => {
+  it('loads our bootstrap from its own file, via CORS as well', () => {
+    // An app's ui/ files answer `Origin: null` with an approval of their own.
+    expect(buildSketchSrcdoc('<p>x</p>', ORIGIN)).toContain(
+      `<script src="${SKETCH_BOOTSTRAP_URL}" crossorigin="anonymous"></script>`,
+    )
+    expect(SKETCH_BOOTSTRAP_URL.endsWith('/sketch-bootstrap.js')).toBe(true)
+  })
+
+  it('pins script-src to exactly those two files, not to the bare origin', () => {
     // Same least-privilege shape as widgetSrcdoc pinning Tailwind: a script URL
     // is itself an egress channel, so the whole origin must not be allowed.
     const value = directive(buildSketchSrcdoc('<p>x</p>', ORIGIN), 'script-src')
-    expect(value.split(' ').slice(1)).toEqual([`${ORIGIN}${MERMAID_RUNTIME_PATH}`])
+    expect(value.split(' ')).toEqual([`${ORIGIN}${MERMAID_RUNTIME_PATH}`, SKETCH_BOOTSTRAP_URL])
   })
 
-  it('initializes mermaid with suppressErrorRendering', () => {
-    // Real regression (see MarkdownRenderer.mermaid.test.tsx): without it a parse
-    // error leaks an orphaned temp <div id="dmermaid-*"> that render() only
-    // cleans up on success.
-    const out = buildSketchSrcdoc('<p>x</p>', ORIGIN)
-    expect(out).toContain('suppressErrorRendering: true')
-    // Explicit run, not mermaid's own startOnLoad window.load hook, so our
-    // initialize() config is guaranteed to be the one in effect.
-    expect(out).toContain('startOnLoad: false')
-    expect(out).toContain("m.run({ querySelector: '.mermaid'")
+  it('finds the bootstrap beside the bundle, under any base path or relay prefix', () => {
+    const at = 'apps/meetings/ui'
+    for (const prefix of ['http://h:6776', 'https://h/proxy/kc', 'https://h/instance-pane/c4p']) {
+      expect(sketchBootstrapUrlFor(`${prefix}/${at}/dist/index.mjs?v=1`)).toBe(
+        `${prefix}/${at}/sketch-bootstrap.js`,
+      )
+    }
   })
 
-  it("runs with suppressErrors so one bad diagram doesn't abort the rest", () => {
-    expect(buildSketchSrcdoc('<p>x</p>', ORIGIN)).toContain('suppressErrors: true')
+  it('still names Mermaid by path alone when there is no browser origin to pin', () => {
+    // A path-only script source matches nothing, so an empty origin denies the
+    // script rather than widening the policy.
+    const value = directive(buildSketchSrcdoc('<p>x</p>', ''), 'script-src')
+    expect(value.split(' ')).toEqual([MERMAID_RUNTIME_PATH, SKETCH_BOOTSTRAP_URL])
   })
+})
 
-  it("keeps securityLevel strict for model-authored diagram source", () => {
-    expect(buildSketchSrcdoc('<p>x</p>', ORIGIN)).toContain("securityLevel: 'strict'")
+describe('sketch-bootstrap.js', () => {
+  const page = (body: string) => new DOMParser().parseFromString(`<body>${body}</body>`, 'text/html')
+
+  it('draws the diagram blocks with our settings and nothing else', () => {
+    // suppressErrorRendering: a real regression (see MarkdownRenderer.mermaid.test.tsx).
+    // Without it a parse error leaks an orphaned temp <div id="dmermaid-*"> that
+    // render() only cleans up on success. startOnLoad off and an explicit run, so our
+    // initialize() config is guaranteed to be the one in effect. suppressErrors: one
+    // bad diagram does not abort the rest.
+    const calls: unknown[] = []
+    const mermaid = {
+      initialize: (config: unknown) => calls.push(config),
+      run: (options: unknown) => calls.push(options),
+    }
+    runBootstrap(page('<div class="mermaid">graph LR;A---B</div>'), mermaid)
+    expect(calls).toEqual([
+      {
+        startOnLoad: false,
+        securityLevel: 'strict',
+        suppressErrorRendering: true,
+        fontFamily: 'inherit',
+        theme: 'default',
+      },
+      { querySelector: '.mermaid', suppressErrors: true },
+    ])
   })
 
   it('promotes a fenced ```mermaid code block into a div.mermaid', () => {
     // A fenced block reaches us as <pre><code class="language-mermaid">, which
     // mermaid's '.mermaid' selector would never see.
-    const out = buildSketchSrcdoc(
-      '<pre><code class="language-mermaid">graph TD;A-->B</code></pre>',
-      ORIGIN,
-    )
-    expect(out).toContain('code.language-mermaid')
-    expect(out).toContain("div.className = 'mermaid'")
+    const doc = page('<pre><code class="language-mermaid">graph TD;A---B</code></pre>')
+    runBootstrap(doc, { initialize: () => {}, run: () => {} })
+    expect(doc.querySelector('pre')).toBeNull()
+    expect(doc.querySelector('div.mermaid')!.textContent).toBe('graph TD;A---B')
   })
 
-  it('fails closed when there is no browser origin to pin', () => {
-    // A path-only script source matches nothing, so an empty origin denies the
-    // script rather than widening the policy.
-    const value = directive(buildSketchSrcdoc('<p>x</p>', ''), 'script-src')
-    expect(value.split(' ').slice(1)).toEqual([MERMAID_RUNTIME_PATH])
+  it("leaves the diagram's source on screen when Mermaid did not load", () => {
+    const source =
+      '<div class="mermaid">graph LR;A---B</div>' +
+      '<pre><code class="language-mermaid">graph TD;C---D</code></pre>'
+    const doc = page(source)
+    runBootstrap(doc, undefined)
+    expect(doc.body.innerHTML).toBe(source)
+  })
+
+  it("leaves the diagram's source on screen when Mermaid throws", () => {
+    const doc = page('<div class="mermaid">graph LR;A---B</div>')
+    const broken = () => {
+      throw new Error('broken runtime')
+    }
+    expect(() => runBootstrap(doc, { initialize: broken, run: broken })).not.toThrow()
+    expect(doc.body.textContent).toBe('graph LR;A---B')
+  })
+
+  it('has its source in the frame before any script runs, and nothing hides it', () => {
+    // When the file itself does not load, this markup is what the reader sees.
+    const out = buildSketchSrcdoc('<div class="mermaid">graph LR;A---B</div>', ORIGIN)
+    expect(out).toContain('<div class="mermaid">graph LR;A---B</div>')
+    expect(out).not.toMatch(/display:\s*none|visibility:\s*hidden|opacity:\s*0/)
   })
 })
 
@@ -474,11 +510,10 @@ describe('buildSketchSrcdoc — the model cannot run script in this frame', () =
       ORIGIN,
     )
     // `<script` (any case, no `>`) also counts an attribute-bearing `<script src=…>`,
-    // so the vendored-runtime tag is included — the point is the TOTAL, not just the
-    // bare-tag form, or a model script with an attribute would slip past the count.
+    // which both of ours are — the point is the TOTAL, not just the bare-tag form, or
+    // a model script with an attribute would slip past the count.
     const scripts = out.match(/<script[\s>]/gi) || []
-    expect(scripts.length).toBe(2) // the Mermaid bootstrap + the vendored runtime src
-    expect(out).toContain("m.run({ querySelector: '.mermaid'")
+    expect(scripts.length).toBe(2) // the vendored runtime + our bootstrap, both by src
     expect(out).not.toContain('a()')
     expect(out).not.toContain('b()')
   })
@@ -552,7 +587,7 @@ describe('buildSketchSrcdoc — the scrub does not over-strip (false-negative gu
     expect(body).toContain('<h2>Ingest path</h2>')
     // And the renderer that picks it up is still in the document.
     const out = buildSketchSrcdoc('<div class="mermaid">graph LR;A---B</div>', ORIGIN)
-    expect(out).toContain("m.run({ querySelector: '.mermaid'")
+    expect(out).toContain(`<script src="${SKETCH_BOOTSTRAP_URL}"`)
   })
 
   it('a fenced ```mermaid block survives, so promote() can still normalize it', () => {
@@ -638,32 +673,39 @@ describe('buildSketchSrcdoc — model HTML never enters a template literal', () 
   })
 })
 
-describe('buildSketchSrcdoc — only our own scripts may run, by hash', () => {
+describe('buildSketchSrcdoc — only our own scripts may run', () => {
   // The scrub is a denylist; this is the allowlist behind it. `script-src`
   // grants no 'unsafe-inline', so markup the scrub misses (an inline <script>,
-  // an on*= handler, a javascript: URL) is refused by the browser. Every inline
-  // script that IS in the document must hash to a source in the policy, or our
-  // own Mermaid would be refused too. Hashes are recomputed with node:crypto
+  // an on*= handler, a javascript: URL) is refused by the browser. The exported
+  // file inlines our two scripts, and each must hash to a source in its policy or
+  // our own Mermaid would be refused too. Hashes are recomputed with node:crypto
   // over the text the frame will parse, independently of the code under test.
   const sha = (js: string) => `'sha256-${createHash('sha256').update(js, 'utf8').digest('base64')}'`
   // CRLF, a </script> and non-ASCII (é, an astral emoji): the parser rewrites the
   // first two and the hash is over UTF-8 bytes, so each could break the pin.
   const runtime = 'window.mermaid = {run(){}, initialize(){}};\r\nvar s = "</script> é 😀";'
-  for (const [label, out] of [
-    ['the live frame', () => buildSketchSrcdoc('<p>x</p>', ORIGIN)],
-    ['the exported file', () => buildSketchSrcdoc('<p>x</p>', '', runtime)],
-  ] as const) {
-    it(`grants no 'unsafe-inline' and pins every inline script in ${label}`, () => {
-      const doc = out()
-      const sources = directive(doc, 'script-src').split(' ')
-      expect(sources).not.toContain("'unsafe-inline'")
-      expect(sources).not.toContain("'unsafe-hashes'")
-      const inline = Array.from(new DOMParser().parseFromString(doc, 'text/html').querySelectorAll('script'))
-        .filter(s => !s.hasAttribute('src'))
-      expect(inline.length).toBeGreaterThan(0)
-      for (const script of inline) expect(sources).toContain(sha(script.textContent ?? ''))
-    })
-  }
+  const scriptsOf = (doc: string) =>
+    Array.from(new DOMParser().parseFromString(doc, 'text/html').querySelectorAll('script'))
+
+  it('gives the live frame no inline script and no inline or hash source', () => {
+    // The page that holds the frame can stop admitting inline script, and a srcdoc
+    // document runs under that policy too.
+    const doc = buildSketchSrcdoc('<p>x</p>', ORIGIN)
+    expect(scriptsOf(doc)).toHaveLength(2)
+    for (const script of scriptsOf(doc)) {
+      expect(script.hasAttribute('src')).toBe(true)
+      expect(script.textContent).toBe('')
+    }
+    expect(directive(doc, 'script-src')).not.toContain("'")
+  })
+
+  it('pins both inlined scripts of the exported file by hash', () => {
+    const doc = buildSketchSrcdoc('<p>x</p>', '', { runtime, bootstrap: BOOTSTRAP })
+    const scripts = scriptsOf(doc)
+    expect(directive(doc, 'script-src').split(' ')).toEqual(scripts.map(s => sha(s.textContent ?? '')))
+    expect(scripts).toHaveLength(2)
+    expect(scripts[1].textContent).toBe(BOOTSTRAP)
+  })
 
   it('drops integrity, so a hash source cannot admit a model script URL', () => {
     // Defense in depth for a scrub miss: a hash in script-src also admits an
@@ -675,7 +717,7 @@ describe('buildSketchSrcdoc — only our own scripts may run, by hash', () => {
 
 describe('buildSketchSrcdoc with an inlined runtime — the exported file', () => {
   it('keeps the frame policy first in <head> and names no script origin', () => {
-    const out = buildSketchSrcdoc('<p>x</p>', '', 'window.mermaid = {}')
+    const out = buildSketchSrcdoc('<p>x</p>', '', { runtime: 'window.mermaid = {}', bootstrap: BOOTSTRAP })
     expect(directive(out, 'script-src')).toMatch(/^'sha256-[A-Za-z0-9+/]{43}=' 'sha256-[A-Za-z0-9+/]{43}='$/)
     expect(directive(out, 'img-src')).toBe('data:')
     expect(directive(out, 'connect-src')).toBe("'none'")
@@ -683,11 +725,13 @@ describe('buildSketchSrcdoc with an inlined runtime — the exported file', () =
     const head = new DOMParser().parseFromString(out, 'text/html').head
     expect(head.firstElementChild?.getAttribute('http-equiv')).toBe('Content-Security-Policy')
     expect(out).not.toContain(MERMAID_RUNTIME_PATH)
+    expect(out).not.toContain('<script src=')
   })
 
   it('inlines the runtime so a </script> in it, any casing, cannot end the element', () => {
     const runtime = 'var a = "</SCRIPT><img src=x>"; var b = "</script>";'
-    const doc = new DOMParser().parseFromString(buildSketchSrcdoc('<p>x</p>', '', runtime), 'text/html')
+    const out = buildSketchSrcdoc('<p>x</p>', '', { runtime, bootstrap: BOOTSTRAP })
+    const doc = new DOMParser().parseFromString(out, 'text/html')
     const scripts = Array.from(doc.querySelectorAll('script'))
     expect(scripts).toHaveLength(2) // the inlined runtime + our bootstrap
     expect(scripts[0].textContent).toBe('var a = "<\\/SCRIPT><img src=x>"; var b = "<\\/script>";')
@@ -696,7 +740,7 @@ describe('buildSketchSrcdoc with an inlined runtime — the exported file', () =
 
   it("leaves model text that looks like the frame's script placeholder as it is", () => {
     const decoy = '<meta name="x-script-placeholder" data-src="https://x.example/a.js">'
-    const out = buildSketchSrcdoc(`<style>/*${decoy}*/</style>`, '', 'window.mermaid = {}')
+    const out = buildSketchSrcdoc(`<style>/*${decoy}*/</style>`, '', { runtime: 'window.mermaid = {}', bootstrap: '' })
     expect(out).toContain(decoy)
     expect(out).not.toContain('x.example/a.js" crossorigin')
   })

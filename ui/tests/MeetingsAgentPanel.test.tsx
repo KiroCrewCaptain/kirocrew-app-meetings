@@ -32,6 +32,7 @@ import AgentPanelSlot from '../src/components/AgentPanelSlot'
 import { useExpandedAgent } from '../src/hooks/useExpandedAgent'
 import type { AgentDef } from '../src/api'
 import { MERMAID_RUNTIME_PATH } from '../src/host/vendorPaths'
+import { SKETCH_BOOTSTRAP_URL } from '../src/lib/sketchSrcdoc'
 import EN_CATALOG from '../i18n/en.json'
 
 // Read as source, not imported: these assertions are about the SHAPE of the call
@@ -166,9 +167,11 @@ describe('AgentPanel — html output', () => {
     const { container } = mount(HTML, { output: '<div class="mermaid">graph TD;A-->B</div>' })
     const srcdoc = container.querySelector('iframe')!.getAttribute('srcdoc')!
     expect(srcdoc).toContain(`${window.location.origin}${MERMAID_RUNTIME_PATH}`)
-    // script-src is pinned to that one FILE, never to the bare origin (a script
-    // URL is an egress channel too).
-    expect(srcdoc).toMatch(new RegExp(`script-src 'sha256-[^']+' ${window.location.origin}${MERMAID_RUNTIME_PATH};`))
+    // script-src is pinned to that FILE and our bootstrap's, never to the bare
+    // origin (a script URL is an egress channel too).
+    expect(srcdoc).toContain(
+      `script-src ${window.location.origin}${MERMAID_RUNTIME_PATH} ${SKETCH_BOOTSTRAP_URL};`,
+    )
   })
 })
 
