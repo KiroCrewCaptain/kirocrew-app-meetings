@@ -5,6 +5,7 @@ import { render, screen, fireEvent, cleanup, waitFor } from '@testing-library/re
 
 import ExportMenuItems, { exportFileName } from '../src/components/ExportMenuItems'
 import type { AgentDef } from '../src/api'
+import { SKETCH_BOOTSTRAP_URL } from '../src/lib/sketchSrcdoc'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '../src/host/dropdownMenu'
 
 const saveBlob = vi.fn((_blob: Blob, _name: string) => Promise.resolve())
@@ -60,18 +61,23 @@ describe('ExportMenuItems', () => {
   })
 
   it('saves the sketch as one HTML file carrying the vendored runtime and the frame policy', async () => {
-    const fetchMock = vi.fn(() => Promise.resolve(new Response('window.mermaid = {}')))
+    const fetchMock = vi.fn((url: string) =>
+      Promise.resolve(new Response(url === SKETCH_BOOTSTRAP_URL ? 'window.starter = 1' : 'window.mermaid = {}')),
+    )
     vi.stubGlobal('fetch', fetchMock)
     openMenu({ outputs: { 'sketch-artist': '<div class="mermaid">graph TD; A-->B</div><script>steal()</script>' } })
     fireEvent.click(sketchItem())
     await waitFor(() => expect(saveBlob).toHaveBeenCalledTimes(1))
     const [blob, name] = saveBlob.mock.calls[0]
     expect(name).toBe('Q3- plan-review-2026-11-05-sketch-artist.html')
-    expect(fetchMock).toHaveBeenCalledWith('/vendor/mermaid.min.js')
+    expect(fetchMock.mock.calls).toEqual([['/vendor/mermaid.min.js'], [SKETCH_BOOTSTRAP_URL]])
     const file = await blob.text()
     expect(file).toMatch(/script-src 'sha256-[^']+' 'sha256-[^']+'; /)
     expect(file).not.toContain("script-src 'unsafe-inline'")
-    expect(file).toContain('window.mermaid = {}')
+    // Both scripts travel inside the file, Mermaid first, so it works offline.
+    expect(file.indexOf('window.mermaid = {}')).toBeGreaterThan(0)
+    expect(file.indexOf('window.starter = 1')).toBeGreaterThan(file.indexOf('window.mermaid = {}'))
+    expect(file).not.toContain('<script src=')
     expect(file).toContain('graph TD; A--&gt;B')
     expect(file).not.toContain('steal()')
   })
@@ -85,8 +91,9 @@ describe('ExportMenuItems', () => {
     expect(saveBlob).not.toHaveBeenCalled()
   })
 
-  it('reports a sketch export whose runtime could not be read', async () => {
-    vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(new Response('', { status: 404 }))))
+  it.each(['/vendor/mermaid.min.js', SKETCH_BOOTSTRAP_URL])('reports a sketch export that could not read %s', async missing => {
+    vi.stubGlobal('fetch', vi.fn((url: string) =>
+      Promise.resolve(new Response('', { status: url === missing ? 404 : 200 }))))
     const { onError } = openMenu({ outputs: { 'sketch-artist': '<p>diagram</p>' } })
     fireEvent.click(sketchItem())
     await waitFor(() => expect(onError).toHaveBeenLastCalledWith('Download failed'))

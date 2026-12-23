@@ -42,8 +42,7 @@
     "api": [
       "/api/apps/meetings",
       "/api/apps/meetings/*",
-      "/api/ws/stt",
-      "/api/sandbox-doc"
+      "/api/ws/stt"
     ],
     "network": true,
     "storage": true,

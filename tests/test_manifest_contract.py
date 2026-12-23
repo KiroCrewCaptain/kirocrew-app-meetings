@@ -171,6 +171,13 @@ class TestTheBundle(unittest.TestCase):
         self.assertTrue((APP_ROOT / "ui" / "pcm-worklet.js").is_file())
         self.assertNotIn("/pcm-worklet.js'", _text())
 
+    def test_the_sketch_bootstrap_ships_beside_the_bundle(self) -> None:
+        """The bundle names the file and carries no second copy of its text."""
+        bootstrap = APP_ROOT / "ui" / "sketch-bootstrap.js"
+        self.assertIn('"../sketch-bootstrap.js"', _text())
+        self.assertIn("var m = window.mermaid;", bootstrap.read_text(encoding="utf-8"))
+        self.assertNotIn("var m = window.mermaid;", _text())
+
     def test_no_node_global_is_left_in_the_bundle(self) -> None:
         """A browser has no ``process``: a bundled library reading it crashes the page."""
         self.assertNotRegex(_text(), r"\bprocess\.env\b|typeof process\b")

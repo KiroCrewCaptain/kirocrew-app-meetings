@@ -70,8 +70,7 @@ words wrap in a dialog body) is carried to the local `ui/src/host/ConfirmDialog.
 - `app.json` `name` (`meetings`), `version` (`0.1.0` at the port; a fix released
   here bumps the patch), `author` (`adunuthu`),
   `tags`, `permissions` (`/api/apps/meetings`, `/api/apps/meetings/*`,
-  `/api/ws/stt`, `network`, `storage`, `agentTurns`; `0.1.7` adds
-  `/api/sandbox-doc` for the sketch frame), `platform`, `agents`,
+  `/api/ws/stt`, `network`, `storage`, `agentTurns`), `platform`, `agents`,
   `defaultEnabled: false` and every display field (`displayName`, `description`,
   `highlights`, `useCases`, `configuration`). `tests/test_manifest_contract.py`
   compares them with the built-in's manifest (`tests/fixtures/builtin-app.json`),
@@ -268,6 +267,7 @@ does not publish are under `ui/src/host/`:
 | `lib/basePath.withBase` | the base read from the bundle's own URL at run time |
 | `lib/vendorPaths.MERMAID_RUNTIME_PATH` | the same host path `/vendor/mermaid.min.js` (gap U3) |
 | `/pcm-worklet.js` (a dashboard asset) | `ui/pcm-worklet.js`, a copy served beside the bundle |
+| the sketch frame's inline Mermaid bootstrap (`lib/sketchSrcdoc`), admitted by hash | `ui/sketch-bootstrap.js` since `0.1.7`, served beside the bundle and loaded by URL. A `srcdoc` frame also runs under the dashboard's own script policy, and kirodotdev/KiroCrew#51325 drops inline script from it. The frame's policy names that file and Mermaid's, and no hash. No new permission: the gateway serves an app's `ui/` files without one and answers their CORS request from a null-origin frame |
 | `react-router-dom` `useNavigate` to Settings → Voice | the SDK's `useNavigate` |
 | `utils/download.saveBlob` (the Markdown export) | restated in `ui/src/host/download.ts`, without the Android in-app browser hand-off (gap U5) |
 | `react-redux` dispatch of `addNotification` | the SDK's `useNotify` |
