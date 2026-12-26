@@ -133,6 +133,7 @@
         "unsaved": "Modifications non enregistrées",
         "uploading": "Ajout de l'image…"
       },
+      "ownerOnly": "Seul le propriétaire de ce Kiro Crew peut faire cela.",
       "pillBar": {
         "addLink": "Ajouter un lien",
         "agentMuted": "{{name}} n’écoute pas",
@@ -241,6 +242,7 @@
         "calendarSourceHint": "Un chemin vers un fichier .ics local, ou une URL https vers un tel fichier.",
         "calendarSourceLabel": "Source de l’agenda",
         "calendarSourcePlaceholder": "Chemin ou URL d’un fichier .ics…",
+        "calendarSourceSet": "Source définie",
         "calendarTitle": "Agenda",
         "correctLabel": "Terme correct",
         "correctPlaceholder": "Ce qu’il faudrait lire…",
@@ -249,6 +251,7 @@
         "enabledByDefault": "Activer {{name}} par défaut",
         "noTerms": "Aucune correction pour l’instant",
         "noTermsHint": "Indiquez à gauche ce que la transcription entend mal, et à droite ce qu’il faudrait lire.",
+        "removeSource": "Retirer la source de l’agenda",
         "removeTerm": "Retirer {{term}}",
         "saveFailed": "Impossible d’enregistrer les réglages.",
         "saveSource": "Enregistrer",

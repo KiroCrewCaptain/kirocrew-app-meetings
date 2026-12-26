@@ -132,6 +132,7 @@
         "unsaved": "बिना सहेजे बदलाव",
         "uploading": "छवि जोड़ी जा रही है…"
       },
+      "ownerOnly": "केवल इस Kiro Crew का मालिक ही यह कर सकता है।",
       "pillBar": {
         "addLink": "लिंक जोड़ें",
         "agentMuted": "{{name}} सुन नहीं रहा है",
@@ -237,6 +238,7 @@
         "calendarSourceHint": "किसी स्थानीय .ics फ़ाइल का पथ, या उस तक जाने वाला https URL।",
         "calendarSourceLabel": "कैलेंडर स्रोत",
         "calendarSourcePlaceholder": ".ics फ़ाइल का पथ या URL…",
+        "calendarSourceSet": "स्रोत सेट है",
         "calendarTitle": "कैलेंडर",
         "correctLabel": "सही शब्द",
         "correctPlaceholder": "जो लिखा जाना चाहिए…",
@@ -245,6 +247,7 @@
         "enabledByDefault": "{{name}} को डिफ़ॉल्ट रूप से चालू रखें",
         "noTerms": "अभी कोई सुधार नहीं",
         "noTermsHint": "बाईं ओर लिखें कि वाक्-लेखन क्या गलत सुनता है, और दाईं ओर क्या लिखा जाना चाहिए।",
+        "removeSource": "कैलेंडर स्रोत हटाएँ",
         "removeTerm": "{{term}} हटाएँ",
         "saveFailed": "सेटिंग्स सहेजी नहीं जा सकीं।",
         "saveSource": "सहेजें",

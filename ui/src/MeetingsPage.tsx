@@ -37,7 +37,13 @@ import {
   StatCard,
 } from './host/ui'
 import { useNotify } from '@kirocrew/app-sdk'
-import { meetingsApi, safeMeetingId, type CalendarEvent, type MeetingSummary } from './api'
+import {
+  isOwnerRefusal,
+  meetingsApi,
+  safeMeetingId,
+  type CalendarEvent,
+  type MeetingSummary,
+} from './api'
 import MeetingView from './MeetingView'
 import SettingsView from './SettingsView'
 
@@ -67,6 +73,7 @@ interface Row {
 const LIVE_STATUSES = new Set<Row['status']>(['active', 'paused', 'reviewing'])
 
 function deleteFailureMessage(error: unknown): string {
+  if (isOwnerRefusal(error)) return i18nT('apps.meetings.ownerOnly')
   return error instanceof Error && error.message.trim()
     ? error.message
     : i18nT('apps.meetings.list.deleteFailed')
@@ -223,7 +230,8 @@ export default function MeetingsPage() {
   const autoStartQuery = useQuery({
     queryKey: AUTO_START_HEARTBEAT_KEY,
     queryFn: meetingsApi.autoStartHeartbeat,
-    enabled: autoStartOn,
+    // A refusal is final for this caller, so the page stops asking.
+    enabled: query => autoStartOn && !isOwnerRefusal(query.state.error),
     refetchInterval: AUTO_START_CHECK_IN_MS,
     refetchIntervalInBackground: true,
     retry: false,
@@ -232,7 +240,12 @@ export default function MeetingsPage() {
   // This page stays mounted across its views, so a reading from before the
   // person left would otherwise open a meeting that has since ended.
   useEffect(() => {
-    if (!autoStartOn) queryClient.removeQueries({ queryKey: AUTO_START_HEARTBEAT_KEY })
+    if (autoStartOn) return
+    // A refused query stays: removing it would ask again on the way back.
+    queryClient.removeQueries({
+      queryKey: AUTO_START_HEARTBEAT_KEY,
+      predicate: query => !isOwnerRefusal(query.state.error),
+    })
   }, [autoStartOn, queryClient])
   const autoMeetingId = autoStartOn ? autoStartQuery.data?.meeting_id ?? '' : ''
   // The meeting opened for the call now running, so Back from it stays on the list.

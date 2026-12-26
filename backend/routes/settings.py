@@ -10,18 +10,25 @@
 The config writer is a **narrow allow-list**, not a merge of whatever the client
 sends: ``config.json`` drives which agent runs and where tasks are filed, so an
 unvalidated write would let a request name an arbitrary agent or provider.
+
+The calendar source is write-only. A private iCal address is itself the key to
+the calendar, so both routes answer ``source_set`` and ``source_host`` in place of
+it (:func:`_public_config`).
 """
 
 from __future__ import annotations
 
 import asyncio
 import logging
+import re
 from typing import Any
+from urllib.parse import urlsplit
 
 from aiohttp import web
 
 from .. import constants as k
 from .. import store
+from .._compat import LoopBoundLock
 from ..domain import session as sess
 from ..providers import calendar as cal
 from ..providers import tasks as taskprov
@@ -33,9 +40,14 @@ from ._common import (
     field_str,
     field_str_list,
     json_body,
+    owner_denied,
 )
 
 logger = logging.getLogger("kirocrew.app.meetings")
+
+#: Held across a save's read, owner check and write: a save keeps the stored
+#: calendar source, so two at once could otherwise drop the one just stored.
+_CONFIG_LOCK = LoopBoundLock()
 
 _MAX_AGENTS = 12
 _MAX_PRESETS = 30
@@ -117,11 +129,31 @@ def _known_task_ids() -> set[str]:
     return {row["id"] for row in taskprov.available_task_providers()}
 
 
+def _source_host(source: str) -> str:
+    """The host name of a calendar address; "" for a file path or a malformed one."""
+    try:
+        parts = urlsplit(source)
+        host = parts.hostname or ""
+    except ValueError:
+        return ""
+    if parts.scheme not in ("https", "webcal", "webcals"):
+        return ""
+    return host if re.fullmatch(r"[\w.-]+", host) else ""
+
+
+def _public_config(config: dict[str, Any]) -> dict[str, Any]:
+    """*config* as the routes answer it: whether a calendar source is set, never the source."""
+    calendar = dict(config["calendar"])
+    source = str(calendar.pop("source", "") or "")
+    calendar.update(source_set=bool(source), source_host=_source_host(source))
+    return {**config, "calendar": calendar}
+
+
 async def handle_get_config(request: web.Request) -> web.Response:
     config = await asyncio.to_thread(store.read_config, data_root(request))
     return web.json_response(
         {
-            "config": config,
+            "config": _public_config(config),
             "task_providers": taskprov.available_task_providers(),
             "calendar_providers": cal.available_calendar_providers(),
             "stt_providers": [{"id": k.STT_PROVIDER_KIROCREW, "label": "Kiro Crew speech-to-text"}],
@@ -137,7 +169,13 @@ async def handle_get_config(request: web.Request) -> web.Response:
 
 
 async def handle_put_config(request: web.Request) -> web.Response:
-    """Replace the app config from a validated, allow-listed body."""
+    """Replace the app config from a validated, allow-listed body.
+
+    ``calendar.source`` is the exception to the replace: the client never had it,
+    so an absent or empty one keeps the stored source and only
+    ``calendar.remove_source: true`` clears it. Changing ``auto_start_calls``, which
+    watches the microphone, is the machine owner's alone.
+    """
     body = await json_body(request)
     root = data_root(request)
     incoming = body.get("config")
@@ -232,11 +270,16 @@ async def handle_put_config(request: web.Request) -> web.Response:
         "translation_language": translation_language,
         "auto_start_calls": field_bool(incoming, "auto_start_calls", default=False),
     }
-    # A single write, wrapped inline: the replacement config is built entirely from
-    # the validated request body, so there is nothing read from disk to keep it
-    # atomic with.
-    await asyncio.to_thread(store.write_config, config, root)
-    return web.json_response({"ok": True, "config": config})
+    async with _CONFIG_LOCK:
+        stored = await asyncio.to_thread(store.read_config, root)
+        if config["auto_start_calls"] != (stored.get("auto_start_calls") is True):
+            denied = await owner_denied(request, "meetings.put_auto_start", host_only=True)
+            if denied is not None:
+                return denied
+        if not config["calendar"]["source"] and not field_bool(calendar_raw, "remove_source"):
+            config["calendar"]["source"] = str(stored["calendar"].get("source") or "")
+        await asyncio.to_thread(store.write_config, config, root)
+    return web.json_response({"ok": True, "config": _public_config(config)})
 
 
 # ── dictionary ──────────────────────────────────────────────────────────────

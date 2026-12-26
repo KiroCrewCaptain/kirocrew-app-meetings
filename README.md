@@ -152,6 +152,8 @@ the agents get ready; what is said in that time is kept and passed on.
    **Calendar** reads an iCalendar (`.ics`) file on this computer or a published
    `https://` calendar address; **Sync calendar** reads it now, and the app also
    re-reads it every few minutes and prepares a meeting shortly before it starts.
+   Once saved, the path or address is not shown again, only the host name of a web
+   address; enter a new one to replace it, or choose **Remove calendar source**.
    **Agents** sets which agents a new meeting starts with. **Speech dictionary**
    fixes a word speech recognition keeps getting wrong (for example a product
    name): add the correct spelling and the ways it is misheard, and every later
@@ -211,8 +213,10 @@ you have moved to review is left to you.
   wherever your **Settings → Voice** provider sends it (the local provider stays on
   this computer). A calendar given as an `https://` address is downloaded from
   there. Meetings itself uploads nothing.
-- **Who can use it:** anyone using this Kiro Crew can see the meetings, but only
-  the person who set it up can start, change or delete one, or change the settings.
+- **Who can use it:** anyone using this Kiro Crew can see the meetings; a change
+  needs its owner's rights. From Kiro Crew 0.19.0 on, deleting a meeting, turning
+  **Start with calls** on or off and seeing whether a call is running are the
+  machine owner's alone.
 - **Turn it off:** **Apps → Library**, the **⋯** menu on Meetings, **Disable**. A
   live meeting is ended first and its last lines are saved. Your meetings are kept.
 - **Remove it** (once it is installed from the App Store): the same menu,
@@ -244,8 +248,8 @@ are accepted, and an address that points inside your own network is refused on
 purpose.
 
 **A change is refused, saying only the owner may do it.**
-You are using a Kiro Crew someone else set up; only its owner can change
-meetings.
+You are using a Kiro Crew someone else set up, and that change is its owner's
+(see **Who can use it** above).
 
 ## Development
 

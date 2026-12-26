@@ -60,7 +60,7 @@ vi.mock('../src/MeetingView', async () => {
 
 import MeetingsPage from '../src/MeetingsPage'
 import SettingsView from '../src/SettingsView'
-import type { MeetingsConfig } from '../src/api'
+import { MeetingsApiError, type MeetingsConfig } from '../src/api'
 
 const CONFIG: MeetingsConfig = {
   meeting_agents: [],
@@ -74,6 +74,7 @@ const CONFIG: MeetingsConfig = {
   translation_language: '',
 }
 
+const REFUSED = new MeetingsApiError('owner authorization required', 403, 'owner_only')
 const IDLE = { supported: true, reason: '', call: '', meeting_id: '' }
 
 function withClient(node: JSX.Element) {
@@ -165,6 +166,30 @@ describe('the list and the call watcher', () => {
     expect(screen.queryByText(/meeting view:/)).not.toBeInTheDocument()
   })
 
+  it('stops checking in once refused, also after a visit to the settings', async () => {
+    apiMocks.config.mockResolvedValue({ config: { ...CONFIG, auto_start_calls: true } })
+    apiMocks.autoStartHeartbeat.mockRejectedValue(REFUSED)
+    apiMocks.autoStart.mockRejectedValue(REFUSED)
+    withClient(<MeetingsPage />)
+    await waitFor(() => expect(apiMocks.autoStartHeartbeat).toHaveBeenCalledTimes(1))
+    // Longer than one check-in interval (2 s).
+    await new Promise(resolve => setTimeout(resolve, 2_500))
+    fireEvent.click(screen.getByRole('button', { name: 'Settings' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Back' }))
+    await screen.findByRole('button', { name: /new meeting/i })
+    await new Promise(resolve => setTimeout(resolve, 100))
+    expect(apiMocks.autoStartHeartbeat).toHaveBeenCalledTimes(1)
+  }, 10_000)
+
+  it('keeps checking in after a failure that is no refusal', async () => {
+    apiMocks.config.mockResolvedValue({ config: { ...CONFIG, auto_start_calls: true } })
+    apiMocks.autoStartHeartbeat.mockRejectedValue(new MeetingsApiError('bad gateway', 502))
+    withClient(<MeetingsPage />)
+    await waitFor(() => expect(apiMocks.autoStartHeartbeat.mock.calls.length).toBeGreaterThan(1), {
+      timeout: 5000,
+    })
+  }, 10_000)
+
   it('never checks in while the setting is off', async () => {
     apiMocks.config.mockResolvedValue({ config: CONFIG })
     withClient(<MeetingsPage />)
@@ -196,6 +221,25 @@ describe('the Start with calls setting', () => {
     await waitFor(() => expect(apiMocks.saveConfig).toHaveBeenCalled())
     expect(apiMocks.saveConfig.mock.calls[0][0]).toEqual({ ...CONFIG, auto_start_calls: true })
   })
+
+  it("says a refused switch is the owner's alone and leaves it as it was", async () => {
+    const toggle = await renderSettings(CONFIG)
+    apiMocks.saveConfig.mockRejectedValue(REFUSED)
+    fireEvent.click(toggle)
+    expect(
+      await screen.findByText('Only the owner of this Kiro Crew can do this.'),
+    ).toBeInTheDocument()
+    expect(toggle).toHaveAttribute('aria-checked', 'false')
+  })
+
+  it('stops reading the watcher once refused', async () => {
+    apiMocks.autoStart.mockRejectedValue(REFUSED)
+    await renderSettings({ ...CONFIG, auto_start_calls: true })
+    await waitFor(() => expect(apiMocks.autoStart).toHaveBeenCalledTimes(1))
+    // Longer than one interval (5 s).
+    await new Promise(resolve => setTimeout(resolve, 5_500))
+    expect(apiMocks.autoStart).toHaveBeenCalledTimes(1)
+  }, 10_000)
 
   it('says when calls cannot be detected here, and never checks in itself', async () => {
     apiMocks.autoStart.mockResolvedValue({ ...IDLE, supported: false, reason: 'unsupported_os' })

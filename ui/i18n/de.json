@@ -132,6 +132,7 @@
         "unsaved": "Nicht gespeicherte Änderungen",
         "uploading": "Bild wird hinzugefügt…"
       },
+      "ownerOnly": "Das kann nur der Besitzer dieses Kiro Crew tun.",
       "pillBar": {
         "addLink": "Link hinzufügen",
         "agentMuted": "{{name}} hört nicht zu",
@@ -237,6 +238,7 @@
         "calendarSourceHint": "Ein Pfad zu einer lokalen .ics-Datei oder eine https-URL dazu.",
         "calendarSourceLabel": "Kalenderquelle",
         "calendarSourcePlaceholder": "Pfad oder URL zu einer .ics-Datei…",
+        "calendarSourceSet": "Quelle festgelegt",
         "calendarTitle": "Kalender",
         "correctLabel": "Richtiger Begriff",
         "correctPlaceholder": "Was es heißen soll…",
@@ -245,6 +247,7 @@
         "enabledByDefault": "{{name}} standardmäßig aktivieren",
         "noTerms": "Noch keine Korrekturen",
         "noTermsHint": "Trage links ein, was die Transkription falsch hört, und rechts, was es heißen soll.",
+        "removeSource": "Kalenderquelle entfernen",
         "removeTerm": "{{term}} entfernen",
         "saveFailed": "Die Einstellungen konnten nicht gespeichert werden.",
         "saveSource": "Speichern",

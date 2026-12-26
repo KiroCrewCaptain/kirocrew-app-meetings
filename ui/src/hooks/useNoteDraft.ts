@@ -32,7 +32,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 
-import { MeetingsApiError } from '../api'
+import { isOwnerRefusal, MeetingsApiError } from '../api'
 import { MAX_NOTE_CHARS, imageSnippet, insertBlock } from '../noteText'
 
 // Unicode NONCHARACTERS (U+FDD0, U+FDD1), not private-use ones: the standard
@@ -76,15 +76,9 @@ function stripImagePlaceholders(text: string): string {
  * the dashboard owner, or the meeting is gone. Holding the user in the view on one
  * of these keeps them in front of a note that can never land, so `exit` lets
  * them leave instead.
- *
- * The host's owner gate answers `owner_only`; the built-in's own gate answered
- * `dashboard_owner_required`, which an older backend still sends.
  */
-const OWNER_REFUSAL_CODES = new Set(['owner_only', 'dashboard_owner_required'])
-
 function isPermanentSaveRefusal(error: unknown): boolean {
-  if (!(error instanceof MeetingsApiError)) return false
-  return (error.status === 403 && OWNER_REFUSAL_CODES.has(error.code)) || error.status === 404
+  return isOwnerRefusal(error) || (error instanceof MeetingsApiError && error.status === 404)
 }
 
 /**

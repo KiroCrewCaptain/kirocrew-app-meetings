@@ -43,7 +43,7 @@ const BASE_CONFIG: MeetingsConfig = {
   ],
   stt_provider: 'local',
   task_provider: 'tracker',
-  calendar: { provider: 'ics', source: '/tmp/team.ics' },
+  calendar: { provider: 'ics', source_set: true, source_host: 'calendar.example.com' },
   presets: { standup: { enabled_agents: ['note-taker'] } },
   default_preset: 'standup',
   poll_interval_active: 3,
@@ -64,6 +64,13 @@ const REGISTRIES = {
 
 function configResponse(overrides: Partial<MeetingsConfig> = {}): ConfigResponse {
   return { ...REGISTRIES, config: { ...BASE_CONFIG, ...overrides } }
+}
+
+/** A saved config as the server answers it: the calendar source is never read back. */
+function answered(config: MeetingsConfig): MeetingsConfig {
+  const { source, remove_source, ...calendar } = config.calendar
+  const source_set = source ? true : remove_source ? false : calendar.source_set
+  return { ...config, calendar: { ...calendar, source_set } }
 }
 
 const TERM: DictionaryTerm = { correct: 'Kiro Crew', aliases: ['kiro cru', 'kero crew'] }
@@ -101,7 +108,9 @@ beforeEach(() => {
   vi.useFakeTimers({ shouldAdvanceTime: true })
   apiMocks.config.mockResolvedValue(configResponse())
   apiMocks.dictionary.mockResolvedValue({ terms: [] })
-  apiMocks.saveConfig.mockImplementation((config: MeetingsConfig) => Promise.resolve({ config }))
+  apiMocks.saveConfig.mockImplementation((config: MeetingsConfig) =>
+    Promise.resolve({ config: answered(config) }),
+  )
   apiMocks.addTerm.mockResolvedValue({ terms: [TERM] })
   apiMocks.removeTerm.mockResolvedValue({ terms: [] })
 })
@@ -163,7 +172,7 @@ describe('Meetings SettingsView — rendering', () => {
   })
 
   it('shows the source field only for a provider that declares requires_source', async () => {
-    apiMocks.config.mockResolvedValue(configResponse({ calendar: { provider: 'none', source: '' } }))
+    apiMocks.config.mockResolvedValue(configResponse({ calendar: { provider: 'none', source_set: false } }))
     await renderView()
 
     await screen.findByRole('combobox', { name: 'Calendar provider' })
@@ -200,7 +209,7 @@ describe('Meetings SettingsView — saving config', () => {
 
     await waitFor(() => expect(apiMocks.saveConfig).toHaveBeenCalledTimes(1))
     // `calendar` is a nested object: the field not being changed has to survive.
-    expect(savedPayload(0).calendar).toEqual({ provider: 'none', source: '/tmp/team.ics' })
+    expect(savedPayload(0).calendar).toEqual({ ...BASE_CONFIG.calendar, provider: 'none' })
   })
 
   it('trims the typed source, saves it, and drops the local draft', async () => {
@@ -214,11 +223,34 @@ describe('Meetings SettingsView — saving config', () => {
 
     await waitFor(() => expect(apiMocks.saveConfig).toHaveBeenCalledTimes(1))
     expect(savedPayload(0).calendar).toEqual({
-      provider: 'ics',
+      ...BASE_CONFIG.calendar,
       source: '/srv/calendars/team.ics',
     })
-    // Draft cleared, so the field now mirrors what the server accepted.
-    await waitFor(() => expect(field).toHaveValue('/srv/calendars/team.ics'))
+    // Draft cleared: the server does not read the source back, only that one is set.
+    await waitFor(() => expect(field).toHaveValue(''))
+    expect(screen.getByText('Source set')).toBeInTheDocument()
+  })
+
+  it('shows that a source is set with its host, and saves nothing from an empty field', async () => {
+    await renderView()
+
+    expect(await screen.findByLabelText('Calendar source')).toHaveValue('')
+    expect(screen.getByText('Source set')).toBeInTheDocument()
+    expect(screen.getByText('calendar.example.com')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
+  })
+
+  it('removes the source only through its own button, and not again with a later save', async () => {
+    await renderView()
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Remove calendar source' }))
+    await waitFor(() => expect(apiMocks.saveConfig).toHaveBeenCalledTimes(1))
+    expect(savedPayload(0).calendar.remove_source).toBe(true)
+    await waitFor(() => expect(screen.queryByText('Source set')).not.toBeInTheDocument())
+
+    await pickOption('Task provider', 'GitHub')
+    await waitFor(() => expect(apiMocks.saveConfig).toHaveBeenCalledTimes(2))
+    expect(savedPayload(1).calendar).not.toHaveProperty('remove_source')
   })
 
   it('reports a failed save and leaves the chain usable for the next change', async () => {

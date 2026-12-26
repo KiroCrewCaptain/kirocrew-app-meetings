@@ -132,6 +132,7 @@
         "unsaved": "Unsaved changes",
         "uploading": "Adding image…"
       },
+      "ownerOnly": "Only the owner of this Kiro Crew can do this.",
       "pillBar": {
         "addLink": "Add a link",
         "agentMuted": "{{name}} is not listening",
@@ -237,6 +238,7 @@
         "calendarSourceHint": "A path to a local .ics file, or an https URL to one.",
         "calendarSourceLabel": "Calendar source",
         "calendarSourcePlaceholder": "Path or URL to an .ics file…",
+        "calendarSourceSet": "Source set",
         "calendarTitle": "Calendar",
         "correctLabel": "Correct term",
         "correctPlaceholder": "What it should say…",
@@ -245,6 +247,7 @@
         "enabledByDefault": "Enable {{name}} by default",
         "noTerms": "No corrections yet",
         "noTermsHint": "Add what transcription mishears on the left, and what it should say on the right.",
+        "removeSource": "Remove calendar source",
         "removeTerm": "Remove {{term}}",
         "saveFailed": "Could not save the settings.",
         "saveSource": "Save",

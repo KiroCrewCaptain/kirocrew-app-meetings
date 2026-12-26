@@ -24,6 +24,7 @@ import {
   Toggle,
 } from './host/ui'
 import {
+  isOwnerRefusal,
   meetingsApi,
   WIDGET_TYPE_LABEL_KEY,
   type AgentDef,
@@ -35,6 +36,12 @@ import { useImeGuard } from './host/useImeGuard'
 interface Props {
   onBack: () => void
   notify: (message: string, opts?: { type?: 'info' | 'success' | 'error' }) => void
+}
+
+function saveFailureMessage(error: unknown): string {
+  return i18nT(
+    isOwnerRefusal(error) ? 'apps.meetings.ownerOnly' : 'apps.meetings.settings.saveFailed',
+  )
 }
 
 export default function SettingsView({ onBack, notify }: Props) {
@@ -64,7 +71,7 @@ export default function SettingsView({ onBack, notify }: Props) {
   const autoStartQuery = useQuery({
     queryKey: ['meetings', 'autoStart', 'status'],
     queryFn: meetingsApi.autoStart,
-    enabled: autoStartOn,
+    enabled: query => autoStartOn && !isOwnerRefusal(query.state.error),
     refetchInterval: 5_000,
     retry: false,
   })
@@ -77,7 +84,7 @@ export default function SettingsView({ onBack, notify }: Props) {
       )
       notify(i18nT('apps.meetings.settings.saved'), { type: 'success' })
     },
-    onError: () => notify(i18nT('apps.meetings.settings.saveFailed'), { type: 'error' }),
+    onError: error => notify(saveFailureMessage(error), { type: 'error' }),
   })
 
   const addTerm = useMutation({
@@ -154,7 +161,7 @@ export default function SettingsView({ onBack, notify }: Props) {
   }
 
   const activeCalendar = calendarProviders.find(row => row.id === config?.calendar.provider)
-  const source = sourceDraft ?? config?.calendar.source ?? ''
+  const source = sourceDraft ?? ''
 
   const submitTerm = () => {
     const correct = correctRef.current?.value.trim() ?? ''
@@ -185,7 +192,7 @@ export default function SettingsView({ onBack, notify }: Props) {
         {/* The toast is transient feedback; a save that did not persist is a state
             the page must keep showing. No hand-off: the term inputs below are unsaved. */}
         {saveConfig.isError ? (
-          <ErrorNotice className="mb-4" message={i18nT('apps.meetings.settings.saveFailed')} />
+          <ErrorNotice className="mb-4" message={saveFailureMessage(saveConfig.error)} />
         ) : null}
         <Card>
           <CardTitle>
@@ -262,6 +269,7 @@ export default function SettingsView({ onBack, notify }: Props) {
                   onChange={e => setSourceDraft(e.target.value)}
                 />
                 <SendBtn
+                  disabled={!source.trim()}
                   onClick={() => {
                     patch(latest => ({
                       calendar: { ...latest.calendar, source: source.trim() },
@@ -275,6 +283,22 @@ export default function SettingsView({ onBack, notify }: Props) {
               </>
             )}
           </div>
+          {activeCalendar?.requires_source && config?.calendar.source_set && (
+            <div className="flex items-center gap-2 flex-wrap mt-2">
+              <Badge variant="muted">{i18nT('apps.meetings.settings.calendarSourceSet')}</Badge>
+              <span className="text-[12px] text-muted font-mono">{config.calendar.source_host}</span>
+              <Btn
+                danger
+                onClick={() => {
+                  patch(latest => ({ calendar: { ...latest.calendar, remove_source: true } }))
+                  setSourceDraft(null)
+                }}
+              >
+                <Trash2 className="lucide-inline" />
+                {i18nT('apps.meetings.settings.removeSource')}
+              </Btn>
+            </div>
+          )}
           {activeCalendar?.requires_source && (
             <p className="text-[12px] text-muted mt-2">
               {i18nT('apps.meetings.settings.calendarSourceHint')}

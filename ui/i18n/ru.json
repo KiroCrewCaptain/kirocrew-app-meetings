@@ -134,6 +134,7 @@
         "unsaved": "Несохранённые изменения",
         "uploading": "Добавление изображения..."
       },
+      "ownerOnly": "Это может сделать только владелец этого Kiro Crew.",
       "pillBar": {
         "addLink": "Добавить ссылку",
         "agentMuted": "«{{name}}» не слушает",
@@ -245,6 +246,7 @@
         "calendarSourceHint": "Путь к локальному файлу .ics или https-ссылка на такой файл.",
         "calendarSourceLabel": "Источник календаря",
         "calendarSourcePlaceholder": "Путь или ссылка на файл .ics…",
+        "calendarSourceSet": "Источник задан",
         "calendarTitle": "Календарь",
         "correctLabel": "Правильный термин",
         "correctPlaceholder": "Как должно быть…",
@@ -253,6 +255,7 @@
         "enabledByDefault": "Включать «{{name}}» по умолчанию",
         "noTerms": "Исправлений пока нет",
         "noTermsHint": "Слева укажите, что расшифровка слышит неверно, а справа — как должно быть.",
+        "removeSource": "Удалить источник календаря",
         "removeTerm": "Удалить «{{term}}»",
         "saveFailed": "Не удалось сохранить настройки.",
         "saveSource": "Сохранить",

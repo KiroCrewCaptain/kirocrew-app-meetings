@@ -24,6 +24,7 @@ vi.mock('../src/api', async importOriginal => {
 // `timeZone: 'UTC'` pin is the fix, and the spy is the only way to prove it.
 vi.mock('../src/host/format', { spy: true })
 
+import { MeetingsApiError } from '../src/api'
 import MeetingsPage from '../src/MeetingsPage'
 import { fmtDateFields } from '../src/host/format'
 
@@ -153,6 +154,21 @@ describe('MeetingsPage deletion', () => {
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'End the meeting before deleting it',
+    )
+    expect(screen.getByText('Retrospective')).toBeInTheDocument()
+  })
+
+  it("says a refused delete is the owner's alone and keeps the meeting", async () => {
+    apiMocks.deleteMeeting.mockRejectedValue(
+      new MeetingsApiError('owner authorization required', 403, 'owner_only'),
+    )
+    renderPage()
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Delete Retrospective' }))
+    await confirmAction('Delete meeting')
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Only the owner of this Kiro Crew can do this.',
     )
     expect(screen.getByText('Retrospective')).toBeInTheDocument()
   })

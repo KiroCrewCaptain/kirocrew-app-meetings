@@ -84,6 +84,98 @@ class TestConfigRoutes:
         assert store.read_config(root)["calendar"]["source"] == "/tmp/c.ics"
 
     @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        ("source", "host"),
+        [
+            ("https://user:pw@calendar.example.com/private-abc123/basic.ics", "calendar.example.com"),
+            ("webcal://calendar.example.com/private-abc123", "calendar.example.com"),
+            ("https://calendar.example.com\\private-abc123", ""),
+            ("https://[private-abc123", ""),
+            ("/home/me/private-abc123.ics", ""),
+            ("", ""),
+        ],
+    )
+    async def test_the_calendar_source_is_never_read_back(self, app, root: Path, source, host):
+        """Neither route answers it; both say whether one is set, and its host at most."""
+        async with client_for(app) as client:
+            put = await client.put(
+                f"{BASE}/settings",
+                json={"config": {"calendar": {"provider": "ics", "source": source}}},
+            )
+            get = await client.get(f"{BASE}/settings")
+            for resp in (put, get):
+                text = await resp.text()
+                assert "abc123" not in text and "pw@" not in text
+                calendar = (await resp.json())["config"]["calendar"]
+                assert "source" not in calendar
+                assert (calendar["source_set"], calendar["source_host"]) == (bool(source), host)
+        assert store.read_config(root)["calendar"]["source"] == source
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        ("sent", "kept"),
+        [
+            ({}, "/tmp/c.ics"),
+            # A page from before the source was write-only sends the field, empty.
+            ({"source": ""}, "/tmp/c.ics"),
+            ({"source": "  "}, "/tmp/c.ics"),
+            ({"source": None}, "/tmp/c.ics"),
+            ({"source": "", "remove_source": False}, "/tmp/c.ics"),
+            ({"source": "/tmp/new.ics"}, "/tmp/new.ics"),
+            ({"remove_source": True}, ""),
+        ],
+    )
+    async def test_only_a_named_removal_clears_the_calendar_source(
+        self, app, root: Path, sent, kept
+    ):
+        stored = store.read_config(root)
+        stored["calendar"] = {**stored["calendar"], "provider": "ics", "source": "/tmp/c.ics"}
+        store.write_config(stored, root)
+        async with client_for(app) as client:
+            config = (await (await client.get(f"{BASE}/settings")).json())["config"]
+            config["calendar"].update(sent)
+            config["translation_language"] = "ja"
+            resp = await client.put(f"{BASE}/settings", json={"config": config})
+            assert resp.status == 200
+        saved = store.read_config(root)
+        assert saved["calendar"]["source"] == kept
+        assert set(saved["calendar"]) == set(stored["calendar"])
+        assert saved["translation_language"] == "ja"
+
+    @pytest.mark.asyncio
+    async def test_a_save_without_a_calendar_block_keeps_the_source(self, app, root: Path):
+        stored = store.read_config(root)
+        stored["calendar"] = {**stored["calendar"], "provider": "ics", "source": "/tmp/c.ics"}
+        store.write_config(stored, root)
+        async with client_for(app) as client:
+            resp = await client.put(f"{BASE}/settings", json={"config": {}})
+            assert resp.status == 200
+        assert store.read_config(root)["calendar"]["source"] == "/tmp/c.ics"
+
+    @pytest.mark.asyncio
+    async def test_a_save_at_the_same_time_keeps_a_new_calendar_source(self, app, root: Path):
+        async with client_for(app) as client:
+            config = (await (await client.get(f"{BASE}/settings")).json())["config"]
+            new = {**config, "calendar": {**config["calendar"], "source": "/tmp/new.ics"}}
+            sent = [new] + [config] * 5
+            await asyncio.gather(
+                *(client.put(f"{BASE}/settings", json={"config": c}) for c in sent)
+            )
+        assert store.read_config(root)["calendar"]["source"] == "/tmp/new.ics"
+
+    @pytest.mark.asyncio
+    async def test_a_failed_sync_does_not_name_the_calendar_file(self, app, app_ctx, root: Path):
+        stored = store.read_config(root)
+        source = str(root / "private-abc123.ics")
+        stored["calendar"] = {**stored["calendar"], "provider": "ics", "source": source}
+        store.write_config(stored, root)
+        async with client_for(app) as client:
+            resp = await client.post(f"{BASE}/calendar/sync")
+            assert resp.status == 502
+            assert "abc123" not in await resp.text()
+        assert "abc123" not in repr(app_ctx.audit.rows)
+
+    @pytest.mark.asyncio
     async def test_put_config_rejects_unknown_providers(self, app):
         async with client_for(app) as client:
             resp = await client.put(

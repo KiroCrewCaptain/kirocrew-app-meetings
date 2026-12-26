@@ -131,6 +131,7 @@
         "unsaved": "有未保存的更改",
         "uploading": "正在添加图片…"
       },
+      "ownerOnly": "只有这个 Kiro Crew 的所有者才能执行此操作。",
       "pillBar": {
         "addLink": "添加链接",
         "agentMuted": "{{name}} 未在聆听",
@@ -233,6 +234,7 @@
         "calendarSourceHint": "本地 .ics 文件的路径，或指向该文件的 https 链接。",
         "calendarSourceLabel": "日历来源",
         "calendarSourcePlaceholder": ".ics 文件的路径或链接……",
+        "calendarSourceSet": "来源已设置",
         "calendarTitle": "日历",
         "correctLabel": "正确的术语",
         "correctPlaceholder": "应该写成什么……",
@@ -241,6 +243,7 @@
         "enabledByDefault": "默认启用 {{name}}",
         "noTerms": "还没有纠正条目",
         "noTermsHint": "在左侧填写转写听错的内容，在右侧填写应该写成什么。",
+        "removeSource": "移除日历来源",
         "removeTerm": "移除 {{term}}",
         "saveFailed": "无法保存设置。",
         "saveSource": "保存",

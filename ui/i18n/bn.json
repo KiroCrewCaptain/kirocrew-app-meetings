@@ -132,6 +132,7 @@
         "unsaved": "অসংরক্ষিত পরিবর্তন",
         "uploading": "ছবি যোগ করা হচ্ছে…"
       },
+      "ownerOnly": "শুধু এই Kiro Crew-এর মালিক এটি করতে পারেন।",
       "pillBar": {
         "addLink": "লিংক যোগ করুন",
         "agentMuted": "{{name}} শুনছে না",
@@ -237,6 +238,7 @@
         "calendarSourceHint": "স্থানীয় কোনও .ics ফাইলের পথ, বা তার দিকে যাওয়া একটি https URL।",
         "calendarSourceLabel": "ক্যালেন্ডারের উৎস",
         "calendarSourcePlaceholder": ".ics ফাইলের পথ বা URL…",
+        "calendarSourceSet": "উৎস সেট করা আছে",
         "calendarTitle": "ক্যালেন্ডার",
         "correctLabel": "সঠিক শব্দ",
         "correctPlaceholder": "যা লেখা উচিত…",
@@ -245,6 +247,7 @@
         "enabledByDefault": "{{name}}-কে ডিফল্টে চালু রাখুন",
         "noTerms": "এখনও কোনও সংশোধন নেই",
         "noTermsHint": "বাঁ দিকে লিখুন প্রতিলিপিকরণ কী ভুল শোনে, আর ডান দিকে কী লেখা উচিত।",
+        "removeSource": "ক্যালেন্ডারের উৎস সরান",
         "removeTerm": "{{term}} সরান",
         "saveFailed": "সেটিংস সংরক্ষণ করা গেল না।",
         "saveSource": "সংরক্ষণ করুন",

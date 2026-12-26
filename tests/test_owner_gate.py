@@ -24,7 +24,9 @@ from meetings_helpers import (  # noqa: F401
     root_fixture,
 )
 
-from backend import _host
+from fakehost import TEAMMATE
+
+from backend import _host, store
 from backend import constants as k
 from backend.routes import _common, route_table
 
@@ -35,6 +37,7 @@ pytestmark = pytest.mark.asyncio
 
 GATED = {
     ("PUT", "/settings"): "meetings.put_config",
+    ("GET", "/auto-start"): "meetings.auto_start",
     ("POST", "/auto-start/heartbeat"): "meetings.auto_start_heartbeat",
     ("POST", "/dictionary"): "meetings.add_dictionary_term",
     ("POST", "/dictionary/remove"): "meetings.remove_dictionary_term",
@@ -164,3 +167,71 @@ async def test_a_gateway_without_the_owner_gate_refuses_even_the_owner(
     assert resp.status == 403
     assert body["code"] == "owner_only"
     assert records == [(GATED[route_key], f"{_url(template)} reason:no-owner-gate", "denied")]
+
+
+# ── the machine owner's alone (App Kit level 115) ───────────────────────────
+
+AS_TEAMMATE = {"X-Test-User": TEAMMATE}
+HOST_ONLY = [
+    ("GET", "/auto-start"),
+    ("POST", "/auto-start/heartbeat"),
+    ("DELETE", "/meetings/{meeting_id}"),
+]
+
+
+@pytest.mark.parametrize(
+    ("level", "headers", "refused"),
+    [(115, {}, False), (115, AS_TEAMMATE, True), (114, {}, False), (114, AS_TEAMMATE, False)],
+    ids=["115-owner", "115-teammate", "114-owner", "114-teammate"],
+)
+@pytest.mark.parametrize("route_key", HOST_ONLY, ids=lambda key: f"{key[0]} {key[1]}")
+async def test_the_machine_owners_routes(app, app_ctx, root, route_key, level, headers, refused):
+    app_ctx.sdk_level = level
+    store.write_meeting_meta(MID, store.new_meeting_meta(MID, "Standup"), root)
+    method, template = route_key
+    async with client_for(app) as client:
+        resp = await client.request(method, _url(template), headers=headers)
+        text = await resp.text()
+    assert (resp.status == 403) is refused, text
+    assert resp.ok is not refused, text
+    if method == "DELETE":
+        assert (store.read_meeting_meta(MID, root) is not None) is refused
+
+
+@pytest.mark.parametrize(
+    ("level", "headers", "refused"),
+    [(115, {}, False), (115, AS_TEAMMATE, True), (114, AS_TEAMMATE, False)],
+    ids=["115-owner", "115-teammate", "114-teammate"],
+)
+@pytest.mark.parametrize("before", [False, True])
+async def test_switching_start_with_calls(app, app_ctx, root, before, level, headers, refused):
+    app_ctx.sdk_level = level
+    store.write_config({**store.read_config(root), "auto_start_calls": before}, root)
+    stored = store.read_config(root)
+    async with client_for(app) as client:
+        config = (await (await client.get(_url("/settings"))).json())["config"]
+        change = {**config, "auto_start_calls": not before, "translation_language": "ja"}
+        resp = await client.put(_url("/settings"), headers=headers, json={"config": change})
+        assert (resp.status == 403) is refused, await resp.text()
+    saved = store.read_config(root)
+    if refused:
+        assert saved == stored
+    else:
+        assert saved["auto_start_calls"] is not before
+        assert saved["translation_language"] == "ja"
+
+
+@pytest.mark.parametrize("on", [False, True])
+async def test_a_teammate_saves_an_unrelated_setting(app, app_ctx, root, on):
+    app_ctx.sdk_level = 115
+    store.write_config({**store.read_config(root), "auto_start_calls": on}, root)
+    async with client_for(app) as client:
+        config = (await (await client.get(_url("/settings"))).json())["config"]
+        resp = await client.put(
+            _url("/settings"),
+            headers=AS_TEAMMATE,
+            json={"config": {**config, "translation_language": "ja"}},
+        )
+        assert resp.status == 200, await resp.text()
+    saved = store.read_config(root)
+    assert (saved["auto_start_calls"], saved["translation_language"]) == (on, "ja")

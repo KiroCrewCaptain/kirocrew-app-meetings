@@ -4,8 +4,9 @@
 ``POST …/auto-start/heartbeat``  the same, and marks a Meetings page as open
 
 The watcher (:mod:`..call_watcher`) starts a meeting only while a page has
-checked in recently, because the page holds the microphone. The heartbeat is
-owner-only: only the owner's page may start a meeting, so only it counts.
+checked in recently, because the page holds the microphone. Both routes are the
+machine owner's alone: the reading says whether their microphone is in use, and
+only their page may start a meeting, so only it counts.
 """
 
 from __future__ import annotations
