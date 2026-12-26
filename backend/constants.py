@@ -170,6 +170,13 @@ EDITABLE_WIDGET_TYPE = "markdown"
 # On-disk layout under ``app_data_dir("meetings")``.
 DATA_SUBDIRS = ("meetings", "notes", "widgets", "tasks", "configs", "edits")
 CONFIG_FILE = "config.json"
+#: The lock every writer of ``config.json`` holds, the gateway included.
+CONFIG_LOCK_FILE = "config.json.lock"
+#: Where the calendar source and ``auto_start_calls`` are kept. ``app.json`` declares the
+#: folder in ``credentialMasks`` (App Kit level 8 for a folder entry), so no agent reads
+#: or changes them.
+OWNER_DIR = "private"
+OWNER_SETTINGS_FILE = "owner.json"
 DICTIONARY_FILE = "dictionary.toml"
 CALENDAR_CACHE_FILE = "calendar-cache.json"
 SESSION_META_FILE = "session.json"

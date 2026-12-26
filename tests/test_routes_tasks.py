@@ -535,6 +535,8 @@ class TestNoStoreCallRunsOnTheEventLoop:
             "agent_output_path",
             "read_config",
             "write_config",
+            "read_owner_settings",
+            "migrate_owner_settings",
             "read_meeting_meta",
             "write_meeting_meta",
             "list_meetings",

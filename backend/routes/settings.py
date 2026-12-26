@@ -271,6 +271,13 @@ async def handle_put_config(request: web.Request) -> web.Response:
         "auto_start_calls": field_bool(incoming, "auto_start_calls", default=False),
     }
     async with _CONFIG_LOCK:
+        try:
+            # Done at start; here for a start that could not, so no save drops the source.
+            await asyncio.to_thread(store.migrate_owner_settings, root)
+        except OSError:
+            raise BadRequest(
+                "the settings could not be saved", status=503, code="settings_unavailable"
+            ) from None
         stored = await asyncio.to_thread(store.read_config, root)
         if config["auto_start_calls"] != (stored.get("auto_start_calls") is True):
             denied = await owner_denied(request, "meetings.put_auto_start", host_only=True)
@@ -278,7 +285,7 @@ async def handle_put_config(request: web.Request) -> web.Response:
                 return denied
         if not config["calendar"]["source"] and not field_bool(calendar_raw, "remove_source"):
             config["calendar"]["source"] = str(stored["calendar"].get("source") or "")
-        await asyncio.to_thread(store.write_config, config, root)
+        await asyncio.to_thread(store.write_config, config, root, previous=stored)
     return web.json_response({"ok": True, "config": _public_config(config)})
 
 

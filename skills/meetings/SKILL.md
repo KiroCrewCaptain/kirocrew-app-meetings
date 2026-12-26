@@ -89,8 +89,9 @@ Two things are pluggable, and which implementation is active comes from
 - **`task_provider`** — where a reviewed action item is filed. The shipped
   provider is `local`, which appends to `task-ledger.json`.
 - **`calendar.provider`** — where upcoming meetings come from. `none` (default,
-  meetings are created by hand) or `ics`, which reads the iCalendar document at
-  `calendar.source` (a local `.ics` file path, or a published `https://` URL).
+  meetings are created by hand) or `ics`, which reads an iCalendar document (a
+  local `.ics` file, or a published `https://` URL). Where it is, only the person
+  sets, on the Settings page; it is not in `config.json` and you cannot read it.
 
 To sync the calendar now, ask the user to press **Sync calendar** on the
 Meetings page — do not try to fetch or parse the calendar yourself. The app's

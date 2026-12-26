@@ -8,6 +8,7 @@ of the real data dir.
 Layout::
 
     <data>/config.json                       # app config (agents, providers)
+    <data>/private/owner.json                # calendar source, auto_start_calls (masked)
     <data>/dictionary.toml                   # STT correction dictionary
     <data>/calendar-cache.json               # last calendar sync
     <data>/meetings/<safe_id>/session.json   # per-meeting metadata
@@ -38,10 +39,13 @@ import json
 import logging
 import os
 import re
+import stat
 import threading
 import time
 import uuid
 from collections import OrderedDict
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
@@ -51,6 +55,7 @@ from . import constants as k
 from . import _host
 from ._compat import is_link_or_junction, strip_extended_length_prefix
 from ._fs import (
+    _retry_sharing_window,
     atomic_write,
     ensure_directory,
     loads_user_json,
@@ -138,7 +143,12 @@ def ensure_data_dirs(root: Path | None = None) -> Path:
         atomic_write(dictionary, SEED_DICTIONARY)
     config = config_path(root)
     if not config.exists():
-        write_config(dict(DEFAULT_CONFIG), root)
+        _write_json(config, _without_owner_settings(DEFAULT_CONFIG))
+    try:
+        migrate_owner_settings(root)
+    except OSError:
+        # Nothing was changed. The next start, or the next save, tries again.
+        logger.warning("meetings: could not move the owner's settings", exc_info=True)
     return data
 
 
@@ -305,6 +315,112 @@ def config_path(root: Path | None = None) -> Path:
     return data_dir(root) / k.CONFIG_FILE
 
 
+#: The most that is read of the owner's settings file. A source is at most 2000
+#: characters, which JSON spells in at most 12 bytes each.
+_OWNER_SETTINGS_MAX_BYTES = 64 * 1024
+
+
+def owner_settings_path(root: Path | None = None) -> Path:
+    return data_dir(root) / k.OWNER_DIR / k.OWNER_SETTINGS_FILE
+
+
+@contextmanager
+def _config_lock(root: Path | None) -> Iterator[None]:
+    """Hold the lock every writer of ``config.json`` holds, the gateway included. BLOCKING."""
+    flags = os.O_RDWR | os.O_CREAT | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_CLOEXEC", 0)
+    fd = os.open(data_dir(root) / k.CONFIG_LOCK_FILE, flags, 0o600)
+    try:
+        with _host.file_lock(fd):
+            yield
+    finally:
+        os.close(fd)
+
+
+def _read_own_file(path: Path, max_bytes: int) -> bytes:
+    """The bytes of a file of the app's own; ``b""`` when absent or refused.
+
+    Opened directly, not through ``read_bytes_nofollow``: that gate refuses every path an
+    installed app declares in ``credentialMasks``, this app's own included. A link at the
+    final name, a second hard link or a non-regular file is refused.
+    """
+    nofollow = getattr(os, "O_NOFOLLOW", 0)
+    if not nofollow and is_link_or_junction(path):  # Windows has no O_NOFOLLOW
+        return b""
+    flags = os.O_RDONLY | nofollow | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_BINARY", 0)
+    try:
+        fd = _retry_sharing_window(lambda: os.open(path, flags))
+    except OSError:
+        return b""
+    try:
+        info = os.fstat(fd)
+        if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or info.st_size > max_bytes:
+            return b""
+        return os.read(fd, max_bytes)
+    except OSError:
+        return b""
+    finally:
+        os.close(fd)
+
+
+def _owner_settings_of(config: dict[str, Any]) -> tuple[str, bool]:
+    """``(calendar source, auto_start_calls)`` as *config* spells them."""
+    calendar = config.get("calendar")
+    source = calendar.get("source") if isinstance(calendar, dict) else ""
+    return source if isinstance(source, str) else "", config.get("auto_start_calls") is True
+
+
+def _without_owner_settings(config: dict[str, Any]) -> dict[str, Any]:
+    """*config* as ``config.json`` holds it: without the two settings above."""
+    rest = {key: value for key, value in config.items() if key != "auto_start_calls"}
+    if isinstance(rest.get("calendar"), dict):
+        rest["calendar"] = {key: v for key, v in rest["calendar"].items() if key != "source"}
+    return rest
+
+
+def read_owner_settings(root: Path | None = None) -> tuple[str, bool]:
+    """``(calendar source, auto_start_calls)`` as stored; ``("", False)`` when unreadable."""
+    raw = _read_own_file(owner_settings_path(root), _OWNER_SETTINGS_MAX_BYTES)
+    try:
+        stored = json.loads(raw) if raw else {}
+    except (ValueError, RecursionError):
+        logger.warning("meetings: the owner's settings file is not JSON; ignored")
+        stored = {}
+    if not isinstance(stored, dict):
+        return "", False
+    source = stored.get("calendar_source")
+    return source if isinstance(source, str) else "", stored.get("auto_start_calls") is True
+
+
+def _write_owner_settings(source: str, auto_start_calls: bool, root: Path | None) -> None:
+    _write_json(
+        owner_settings_path(root),
+        {"calendar_source": source, "auto_start_calls": auto_start_calls},
+    )
+
+
+def migrate_owner_settings(root: Path | None = None) -> None:
+    """Move the calendar source and ``auto_start_calls`` out of ``config.json``, once. BLOCKING.
+
+    The new file is written first, also when neither was set: that it exists is the mark
+    that the move is done. From then on ``config.json`` is never their source again, and a
+    value that appears there is only removed. Raises ``OSError`` with nothing changed when
+    ``config.json`` cannot be read or the new file cannot be written.
+    """
+    with _config_lock(root):
+        path = config_path(root)
+        try:
+            config = json.loads(read_bytes_with_retry(path))
+        except (FileNotFoundError, ValueError, RecursionError):
+            config = {}
+        if not isinstance(config, dict):
+            config = {}
+        if not os.path.lexists(owner_settings_path(root)):
+            _write_owner_settings(*_owner_settings_of(config), root)
+        rest = _without_owner_settings(config)
+        if rest != config:
+            _write_json(path, rest)
+
+
 def _repair_builtin_agent_refs(agents: Any) -> Any:
     """Strip the stale ``meetings/`` namespace from builtin agents' ``agent``.
 
@@ -342,7 +458,8 @@ def read_config(root: Path | None = None) -> dict[str, Any]:
     Missing top-level keys are filled from :data:`DEFAULT_CONFIG` so an older
     config keeps working after an upgrade adds a field. Builtin agent references
     persisted by an older build are repaired here — see
-    :func:`_repair_builtin_agent_refs`.
+    :func:`_repair_builtin_agent_refs`. The calendar source and ``auto_start_calls``
+    come from the owner's own file alone, whatever config.json says.
     """
     raw = _read_json(config_path(root), {})
     if not isinstance(raw, dict):
@@ -358,11 +475,23 @@ def read_config(root: Path | None = None) -> dict[str, Any]:
         # The top-level merge does not reach nested keys, so a `calendar` block
         # written before the poller's settings existed is filled the same way.
         config["calendar"] = {**DEFAULT_CONFIG["calendar"], **config["calendar"]}
+    config["calendar"]["source"], config["auto_start_calls"] = read_owner_settings(root)
     return config
 
 
-def write_config(config: dict[str, Any], root: Path | None = None) -> None:
-    _write_json(config_path(root), config)
+def write_config(
+    config: dict[str, Any], root: Path | None = None, *, previous: dict[str, Any] | None = None
+) -> None:
+    """Store *config*, its calendar source and ``auto_start_calls`` in the owner's own file.
+
+    *previous* is the config the save was built from. That file is then written only when
+    one of the two differs from it, so an unrelated save cannot lose what it holds.
+    """
+    owner = _owner_settings_of(config)
+    with _config_lock(root):
+        if previous is None or owner != _owner_settings_of(previous):
+            _write_owner_settings(*owner, root)
+        _write_json(config_path(root), _without_owner_settings(config))
 
 
 # ── per-meeting metadata ────────────────────────────────────────────────────
