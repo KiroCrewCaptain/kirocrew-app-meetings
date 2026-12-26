@@ -60,6 +60,7 @@ Kiro Crew `main` `46f62deab7` is carried here, in this repository's structure:
 | This repository's #30, for kirodotdev/KiroCrew#15976 | Delete meeting asks in-app instead of through `window.confirm`. The meeting is taken when the question opens, a Delete press on another meeting while it is open is ignored, and the question stays open in the meeting and settings views. Adds `apps.meetings.list.deleteMeetingButton` | `ui/src/MeetingsPage.tsx`, `ui/tests/MeetingsPage.test.tsx`, `ui/tests/MeetingsPageCov80.test.tsx`, `ui/tests/confirmAction.ts` (new) |
 | This repository's own change, for kirodotdev/KiroCrew#50100 | A failed rename says why. A too-long title answers `title_too_long` with the limit in `max_length`, and the header names the limit and how to fix the title; any other refusal shows the server's reason. Adds `apps.meetings.session.renameFailedReason` and `apps.meetings.session.renameTooLong` | `backend/routes/meeting_lifecycle.py`, `ui/src/api.ts`, `ui/src/components/MeetingTitle.tsx`, `tests/test_routes.py`, `ui/tests/MeetingsMeetingTitle.test.tsx`, `ui/tests/api.coverage.test.ts` |
 | kirodotdev/KiroCrew#41382 (for kirodotdev/KiroCrew#41272), ported ahead of its merge | A meeting socket refused before `ready` no longer reopens, and shows its notice, about once a second: the local recogniser, Apple Speech and Codex setup refusals halt until a pause or end; any other failure before `ready` makes the next attempt wait 1 s, doubling, capped at 5 s for `stt_model_missing` and `stt_import_failed` and 30 s otherwise; a repeating failure is reported once; the notice links to Settings → Voice for every halting code and a missing model. The built-in's notice also names the reason through the dashboard's shared speech-to-text sentences (`lib/sttProviders.ts`), which this page cannot import and whose keys are not in `ui/i18n/`, so here every code outside `STT_ERROR_KEY` keeps "Transcription is unavailable." | `ui/src/hooks/useMeetingTranscription.ts`, `MeetingView.tsx`, `hooks/useMeetingSession.ts` (comment), `ui/tests/UseMeetingTranscriptionReopenBackoff.test.tsx`, `ui/tests/UseMeetingTranscriptionCoverage.test.tsx`, `ui/tests/MeetingsExitUnsent.test.tsx` |
+| This repository's own change, for kirodotdev/KiroCrew#26967 | The calendar source and `auto_start_calls` leave `config.json` for `private/owner.json`, in a folder the manifest declares in `credentialMasks` (App Kit level 8). A start moves them once, under the gateway's `config.json.lock`; a value that appears in `config.json` later is removed and never used. `SKILL.md` says that the source is set on the Settings page alone | `app.json`, `backend/store.py` (`migrate_owner_settings`), `backend/_host.py` (`file_lock`, level 7), `backend/routes/settings.py`, `tests/test_owner_settings.py` |
 
 The `apps.meetings.*` strings those changes added are in every `ui/i18n/<locale>.json`,
 and the dashboard's confirm-dialog fix of `74467256cb` (#30514, long unbroken
@@ -79,8 +80,8 @@ words wrap in a dialog body) is carried to the local `ui/src/host/ConfirmDialog.
   registered agents are `meetings/meetings-note-taker`,
   `meetings/meetings-sketch-artist` and `meetings/meetings-task-extractor`, as
   before.
-- The skill, byte for byte (`tests/fixtures/builtin-skill-SKILL.md`), with its
-  `name: meetings` / `app: meetings` frontmatter.
+- The skill (`tests/fixtures/builtin-skill-SKILL.md`) but for one sentence, on where the
+  calendar source is kept, with its `name: meetings` / `app: meetings` frontmatter.
 - Every route's method, validation, status codes, error `code`s and response
   shape apart from the renamed settings path below. The handler bodies, the
   meeting session and its batching agent queues, the dictionary, translation, the

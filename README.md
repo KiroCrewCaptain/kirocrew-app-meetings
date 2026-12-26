@@ -153,7 +153,10 @@ the agents get ready; what is said in that time is kept and passed on.
    `https://` calendar address; **Sync calendar** reads it now, and the app also
    re-reads it every few minutes and prepares a meeting shortly before it starts.
    Once saved, the path or address is not shown again, only the host name of a web
-   address; enter a new one to replace it, or choose **Remove calendar source**.
+   address; enter a new one to replace it, or choose **Remove calendar source**. It is
+   kept, with the **Start with calls** switch, in a file of its own that agents cannot
+   read or change. Where Kiro Crew runs agents without a sandbox, for example on
+   Windows, their file tools are refused but a command they run is not.
    **Agents** sets which agents a new meeting starts with. **Speech dictionary**
    fixes a word speech recognition keeps getting wrong (for example a product
    name): add the correct spelling and the ways it is misheard, and every later

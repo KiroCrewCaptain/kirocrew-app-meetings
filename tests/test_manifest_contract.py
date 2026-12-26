@@ -294,15 +294,26 @@ class TestTheManifest(unittest.TestCase):
                 module, _, attr = target.partition(":")
                 self.assertTrue(callable(getattr(importlib.import_module(module), attr)))
 
-    def test_the_skill_is_the_builtins_and_names_this_app(self) -> None:
+    #: The one sentence of the skill that is not the built-in's: the calendar source left
+    #: ``config.json`` for a file no agent can read.
+    SKILL_CHANGE = (
+        "reads the iCalendar document at\n"
+        "  `calendar.source` (a local `.ics` file path, or a published `https://` URL).\n",
+        "reads an iCalendar document (a\n"
+        "  local `.ics` file, or a published `https://` URL). Where it is, only the person\n"
+        "  sets, on the Settings page; it is not in `config.json` and you cannot read it.\n",
+    )
+
+    def test_the_skill_is_the_builtins_but_for_one_sentence(self) -> None:
         declared = _manifest()["skills"]
         self.assertEqual(declared, ["skills/meetings"])
         shipped = APP_ROOT / "skills" / "meetings" / "SKILL.md"
-        self.assertEqual(
-            shipped.read_bytes(),
-            (APP_ROOT / "tests" / "fixtures" / "builtin-skill-SKILL.md").read_bytes(),
-        )
+        builtin = APP_ROOT / "tests" / "fixtures" / "builtin-skill-SKILL.md"
+        before, after = self.SKILL_CHANGE
+        original = builtin.read_text(encoding="utf-8")  # a Windows checkout ends lines in CRLF
         text = shipped.read_text(encoding="utf-8")
+        self.assertEqual(original.count(before), 1)
+        self.assertEqual(text, original.replace(before, after))
         self.assertIn("\nname: meetings\n", text)
         self.assertIn("\napp: meetings\n", text)
 

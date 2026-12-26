@@ -25,12 +25,14 @@ and untrusted-text controls (:class:`FakeUntrusted`) included.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import ipaddress
 import os
 import re
 import socket
 import stat
 import tempfile
+import threading
 import types
 import uuid
 from dataclasses import dataclass, field
@@ -676,6 +678,17 @@ BACKEND_SDK = "kiro_crew.apps.backend_sdk"
 SDK_LEVEL = 14
 
 
+_FILE_LOCK = threading.Lock()
+
+
+@contextlib.contextmanager
+def file_lock(fd: int) -> Any:
+    """The backend SDK's ``file_lock``: exclusive, on an open descriptor."""
+    os.fstat(fd)
+    with _FILE_LOCK:
+        yield
+
+
 class FakeHost:
     """Answers ``_host._host_attr`` / ``_host._host_module`` from :attr:`table`."""
 
@@ -687,6 +700,7 @@ class FakeHost:
             (BACKEND_SDK, "SDK_LEVEL"): SDK_LEVEL,
             (BACKEND_SDK, "canonical_file_path"): validate_file_path,
             (BACKEND_SDK, "read_bytes_nofollow"): read_bytes_nofollow,
+            (BACKEND_SDK, "file_lock"): file_lock,
             (BACKEND_SDK, "supports_pinned_walk"): supports_pinned_walk,
             (BACKEND_SDK, "is_reparse_point"): is_reparse_point,
             (BACKEND_SDK, "pin_parent"): pin_parent,
@@ -711,6 +725,7 @@ class FakeHost:
         (BACKEND_SDK, "SDK_LEVEL"),
         (BACKEND_SDK, "canonical_file_path"),
         (BACKEND_SDK, "read_bytes_nofollow"),
+        (BACKEND_SDK, "file_lock"),
         (BACKEND_SDK, "supports_pinned_walk"),
         (BACKEND_SDK, "is_reparse_point"),
         (BACKEND_SDK, "pin_parent"),

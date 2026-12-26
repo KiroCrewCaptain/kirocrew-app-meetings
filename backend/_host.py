@@ -97,6 +97,7 @@ BACKEND_SDK = "kiro_crew.apps.backend_sdk"
 #: sniffer at level 14.
 _SDK_LEVELS: dict[str, int] = {
     "read_bytes_nofollow": 7,
+    "file_lock": 7,
     "canonical_file_path": 14,
     "PinnedPathRefusal": 14,
     "supports_pinned_walk": 14,
@@ -506,6 +507,18 @@ def read_bytes_nofollow(path: str) -> bytes | None:
         return None
     result = impl(path)
     return result if isinstance(result, bytes) else None
+
+
+def file_lock(fd: int) -> Any:
+    """The gateway's exclusive lock on the open lock file *fd*, for a ``with`` block.
+
+    Raises ``OSError`` when it cannot be taken, and on a gateway without it: nothing
+    runs unlocked. It may wait, so call it from a worker thread.
+    """
+    impl = _backend_sdk_attr("file_lock")
+    if not callable(impl):
+        raise OSError("this Kiro Crew has no file lock for apps")
+    return impl(fd)
 
 
 class PinnedPathRefusal(OSError):
