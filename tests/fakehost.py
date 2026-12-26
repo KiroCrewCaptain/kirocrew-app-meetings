@@ -805,6 +805,9 @@ class FakeHealth:
 #: The subject the test identity middleware reads as the dashboard owner.
 OWNER = "local-app"
 
+#: Someone the owner shares this Kiro Crew with: admitted, but not the machine's owner.
+TEAMMATE = "teammate"
+
 
 @dataclass
 class FakeCtx:
@@ -813,6 +816,8 @@ class FakeCtx:
     ``require_owner`` is the host predicate: the configured owner, as a dashboard
     subject (an empty app claim). Everyone else gets the host's 403
     ``owner_only``, and the denial is recorded as ``meetings.<operation>``.
+    A :data:`TEAMMATE` passes too, except where the call says ``host_only``, which a
+    host below level 115 does not accept.
     ``turns`` is ``None`` until a test installs a session manager
     (``meetings_helpers.install_sessions``), the host's answer when it has no
     Application to run turns on.
@@ -831,10 +836,13 @@ class FakeCtx:
     owner_calls: list[str] = field(default_factory=list)
 
     async def require_owner(
-        self, request: web.Request, operation: str
+        self, request: web.Request, operation: str, **scope: bool
     ) -> web.StreamResponse | None:
+        if scope and self.sdk_level < 115:
+            raise TypeError("require_owner() got an unexpected keyword argument 'host_only'")
         self.owner_calls.append(operation)
-        if request.get("user") == self.owner and "app" in request and request["app"] == "":
+        admitted = {self.owner} if scope.get("host_only") else {self.owner, TEAMMATE}
+        if request.get("user") in admitted and "app" in request and request["app"] == "":
             return None
         self.denials.append(f"{self.name}.{operation}")
         return web.json_response({"error": "owner only", "code": "owner_only"}, status=403)

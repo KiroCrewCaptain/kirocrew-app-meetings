@@ -229,12 +229,20 @@ def route_table() -> list[Route]:
         Route("POST", "/calendar/sync", route(calendar_routes.handle_calendar_sync)),
         Route("GET", "/calendar/providers", route(calendar_routes.handle_calendar_providers)),
         # Starting a meeting with a call
-        Route("GET", "/auto-start", route(auto_start_routes.handle_get_auto_start)),
+        Route(
+            "GET",
+            "/auto-start",
+            route(
+                require_owner("meetings.auto_start", host_only=True)(
+                    auto_start_routes.handle_get_auto_start
+                )
+            ),
+        ),
         Route(
             "POST",
             "/auto-start/heartbeat",
             route(
-                require_owner("meetings.auto_start_heartbeat")(
+                require_owner("meetings.auto_start_heartbeat", host_only=True)(
                     auto_start_routes.handle_auto_start_heartbeat
                 )
             ),
@@ -249,7 +257,11 @@ def route_table() -> list[Route]:
         Route(
             "DELETE",
             "/meetings/{meeting_id}",
-            route(require_owner("meetings.delete")(lifecycle_routes.handle_delete_meeting)),
+            route(
+                require_owner("meetings.delete", host_only=True)(
+                    lifecycle_routes.handle_delete_meeting
+                )
+            ),
         ),
         Route(
             "PATCH",

@@ -133,6 +133,7 @@
         "unsaved": "Alterações não guardadas",
         "uploading": "A adicionar a imagem…"
       },
+      "ownerOnly": "Só o proprietário deste Kiro Crew pode fazer isso.",
       "pillBar": {
         "addLink": "Adicionar um link",
         "agentMuted": "{{name}} não está à escuta",
@@ -241,6 +242,7 @@
         "calendarSourceHint": "Um caminho para um arquivo .ics local, ou um URL https que aponte para um.",
         "calendarSourceLabel": "Origem do calendário",
         "calendarSourcePlaceholder": "Caminho ou URL de um arquivo .ics…",
+        "calendarSourceSet": "Origem definida",
         "calendarTitle": "Calendário",
         "correctLabel": "Termo correto",
         "correctPlaceholder": "O que deveria dizer…",
@@ -249,6 +251,7 @@
         "enabledByDefault": "Ativar {{name}} por predefinição",
         "noTerms": "Ainda sem correções",
         "noTermsHint": "Escreva à esquerda o que a transcrição ouve mal, e à direita o que deveria dizer.",
+        "removeSource": "Remover a origem do calendário",
         "removeTerm": "Remover {{term}}",
         "saveFailed": "Não foi possível guardar as definições.",
         "saveSource": "Guardar",

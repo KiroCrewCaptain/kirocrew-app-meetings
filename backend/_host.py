@@ -57,6 +57,9 @@ REQUIRED_SDK_LEVEL = 1
 #: The App Kit seam level that adds ``ctx.turns`` and ``ctx.untrusted``.
 TURNS_SDK_LEVEL = 2
 
+#: The level from which ``ctx.require_owner`` takes ``host_only``. Meetings runs below it.
+HOST_ONLY_SDK_LEVEL = 115
+
 #: What a text the gateway could not scan is replaced with. Never the text itself.
 WITHHELD = "[withheld: this Kiro Crew could not scan it]"
 
@@ -243,11 +246,17 @@ def data_dir() -> Path:
 # ── owner gate ──────────────────────────────────────────────────────────────
 
 
-async def require_owner(ctx: Any, request: Any, operation: str) -> Any | None:
+async def require_owner(
+    ctx: Any, request: Any, operation: str, *, host_only: bool = False
+) -> Any | None:
     """``None`` when the caller is the dashboard owner, else the refusal to return.
 
     *operation* is bare (``"delete"``): the host prefixes the app name when it
     audits a denial. A gateway without the seam refuses everyone.
+
+    *host_only* asks for the machine's owner alone. A gateway below
+    :data:`HOST_ONLY_SDK_LEVEL` does not know the argument and gets the plain call:
+    a refusal there would take the operation from its owner too.
     """
     gate = getattr(ctx, "require_owner", None)
     if not callable(gate):
@@ -256,6 +265,8 @@ async def require_owner(ctx: Any, request: Any, operation: str) -> Any | None:
         return web.json_response(
             {"error": "owner authorization required", "code": "owner_only"}, status=403
         )
+    if host_only and sdk_level(ctx) >= HOST_ONLY_SDK_LEVEL:
+        return await gate(request, operation, host_only=True)
     return await gate(request, operation)
 
 

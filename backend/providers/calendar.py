@@ -1058,8 +1058,9 @@ def _read_local_ics(source: str) -> str:
     if data is None:
         # One message for "blocked" and "unreadable" alike: the gate does not
         # distinguish them, and probing which one it was is not something a
-        # calendar path should be able to do.
-        raise CalendarError(f"cannot read calendar file: {source}")
+        # calendar path should be able to do. The path is not named: the message
+        # is answered, logged and audited, and the source is never read back.
+        raise CalendarError("cannot read calendar file")
     if len(data) > k.MAX_ICS_BYTES:
         raise CalendarError("calendar file is too large")
     return data.decode("utf-8", errors="replace")

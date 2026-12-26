@@ -60,7 +60,13 @@ export interface Preset {
 
 export interface CalendarConfig {
   provider: string
-  source: string
+  /** Sent only to store a new source; the server never reads the stored one back. */
+  source?: string
+  /** Sent only to clear the stored source; an absent or empty `source` keeps it. */
+  remove_source?: boolean
+  /** Whether a source is stored, and its host name when it is a web address. */
+  source_set?: boolean
+  source_host?: string
   /** Background poll (backend `calendar_poller`): sync on a cadence and pre-create the meeting about to start. */
   auto_sync?: boolean
   poll_interval_secs?: number
@@ -323,6 +329,19 @@ export class MeetingsApiError extends Error {
     this.blockingMeetingStatus = context.blocking_meeting_status ?? ''
     this.maxLength = context.max_length ?? 0
   }
+}
+
+/**
+ * Whether the host's owner gate refused the caller, which no retry can change.
+ * It answers `owner_only`; the built-in's own gate answered
+ * `dashboard_owner_required`, which an older backend still sends.
+ */
+export function isOwnerRefusal(error: unknown): boolean {
+  return (
+    error instanceof MeetingsApiError &&
+    error.status === 403 &&
+    (error.code === 'owner_only' || error.code === 'dashboard_owner_required')
+  )
 }
 
 // ── transport ───────────────────────────────────────────────────────────────

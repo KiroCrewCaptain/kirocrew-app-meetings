@@ -263,19 +263,20 @@ DISPATCH_LOCK = LoopBoundLock()
 # ── authorization ───────────────────────────────────────────────────────────
 
 
-def require_owner(operation: str) -> Callable[[Handler], Handler]:
+def require_owner(operation: str, *, host_only: bool = False) -> Callable[[Handler], Handler]:
     """Refuse *handler* to every caller but the dashboard owner.
 
     The same gate ``audio_import.handle_import_audio`` runs inline
     (:func:`owner_denied`): the host's own owner gate, reached through the app
     context. A non-owner dashboard subject and any app token are refused before
-    the body is read, so neither the store nor an agent is reached.
+    the body is read, so neither the store nor an agent is reached. *host_only*
+    asks for the machine's owner alone (:func:`.._host.require_owner`).
     """
 
     def _decorate(handler: Handler) -> Handler:
         @wraps(handler)
         async def _wrapped(request: web.Request) -> web.StreamResponse:
-            denied = await owner_denied(request, operation)
+            denied = await owner_denied(request, operation, host_only=host_only)
             if denied is not None:
                 return denied
             return await handler(request)
@@ -285,7 +286,9 @@ def require_owner(operation: str) -> Callable[[Handler], Handler]:
     return _decorate
 
 
-async def owner_denied(request: web.Request, operation: str) -> web.StreamResponse | None:
+async def owner_denied(
+    request: web.Request, operation: str, *, host_only: bool = False
+) -> web.StreamResponse | None:
     """``None`` for the dashboard owner, else the refusal the handler must return.
 
     The decision is the host's (``ctx.require_owner``), which also audits a
@@ -296,7 +299,7 @@ async def owner_denied(request: web.Request, operation: str) -> web.StreamRespon
     """
     ctx = _host.bound()
     verb = operation[len(k.APP_NAME) + 1 :] if operation.startswith(f"{k.APP_NAME}.") else operation
-    denied = await _host.require_owner(ctx, request, verb)
+    denied = await _host.require_owner(ctx, request, verb, host_only=host_only)
     if denied is not None:
         if not callable(getattr(ctx, "require_owner", None)):
             audit(operation, f"{request.path} reason:no-owner-gate", outcome="denied")
